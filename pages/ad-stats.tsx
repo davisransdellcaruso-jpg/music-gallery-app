@@ -241,6 +241,9 @@ export const getServerSideProps: GetServerSideProps<Props> = async ({ query, res
     const adPlatform = String(landing.platform || guessPlatform(slug)).toLowerCase();
     // Only build the platform being looked at (plus unsorted pages)
     if (adPlatform !== platform && PLATFORMS.some((p) => p.id === adPlatform)) continue;
+    // Weekly Meta folders: once a week has audiences set, only its ad sets
+    // show (so retired ad sets don't linger as empty rows in later weeks)
+    if (week !== null && adPlatform === "meta" && Object.keys(audienceBySlug).length > 0 && !audienceBySlug[slug]) continue;
     // Skip ad pages that didn't exist yet in the chosen month
     if (landing.created_at && new Date(landing.created_at) >= end) continue;
 
@@ -323,8 +326,11 @@ export const getServerSideProps: GetServerSideProps<Props> = async ({ query, res
   for (const l of visible) {
     if (l.created_at && new Date(l.created_at) >= monthEnd) continue;
     const p = String(l.platform || guessPlatform(l.slug)).toLowerCase();
+    if (p === "meta" && week !== null) continue; // counted from this week's ad sets below
     platformCounts[p] = (platformCounts[p] ?? 0) + 1;
   }
+
+  if (week !== null) platformCounts.meta = ads.filter((a) => a.platform === "meta").length;
 
   return {
     props: { statsKey: String(query.key), month, months, platform, platformCounts, ads, weeks, week },
