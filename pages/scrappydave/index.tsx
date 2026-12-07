@@ -8,15 +8,18 @@ import { STATUS, type Status } from "../../lib/scrappyStatus";
 
 const ScrappyMap = dynamic(() => import("../../components/ScrappyMap"), { ssr: false });
 
-type Visit = { id: string; visited_on: string; bought: boolean; note: string | null; created_at: string };
+type Visit = { id: string; visited_on: string | null; bought: boolean; grams: number | null; note: string | null; created_at: string };
 type Office = {
   id: string;
   name: string;
+  city: string | null;
   address: string | null;
   phone: string | null;
   contact: string | null;
-  latitude: number;
-  longitude: number;
+  notes: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  approx: boolean;
   visits: Visit[];
 };
 
@@ -43,8 +46,10 @@ const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
-const pretty = (day: string) =>
-  new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+const pretty = (day: string | null) =>
+  day ? new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "Date unknown";
+const fmtG = (g: number) => `${Math.round(g * 10) / 10} g`;
+const totalG = (o: Office) => o.visits.reduce((t, v) => t + (v.grams || 0), 0);
 
 async function api(path: string, method = "GET", body?: unknown) {
   const r = await fetch(path, {
@@ -109,12 +114,14 @@ export default function ScrappyDaveMap() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Status | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [locating, setLocating] = useState<number | null>(null); // offices still being placed
 
   // new-office form
   const [form, setForm] = useState({ name: "", address: "", phone: "", contact: "" });
   // visit form
-  const [visit, setVisit] = useState({ day: today(), bought: false, note: "" });
+  const [visit, setVisit] = useState({ day: today(), bought: false, grams: "", note: "" });
   const [busy, setBusy] = useState(false);
+  const [notesDraft, setNotesDraft] = useState<string | null>(null); // editing office notes
 
   const load = useCallback(async () => {
     const r = await api("/api/scrappy/offices");
@@ -124,12 +131,40 @@ export default function ScrappyDaveMap() {
     setOffices(r.data.offices);
   }, []);
 
+  // Offices added by import have no map position yet: place them one at a time.
+  const unplaced = offices.filter((o) => o.latitude == null).length;
+  useEffect(() => {
+    if (!unplaced || locating !== null) return;
+    let stop = false;
+    (async () => {
+      setLocating(unplaced);
+      for (let guard = 0; guard < 500 && !stop; guard++) {
+        const r = await api("/api/scrappy/locate", "POST");
+        if (!r.ok) break;
+        setLocating(r.data.remaining);
+        if (!r.data.remaining) break;
+      }
+      setLocating(null);
+      if (!stop) load();
+    })();
+    return () => {
+      stop = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unplaced]);
+
   useEffect(() => {
     load();
   }, [load]);
 
   const withStatus = useMemo(() => offices.map((o) => ({ ...o, status: statusOf(o) })), [offices]);
-  const shown = useMemo(() => withStatus.filter((o) => !filter || o.status === filter), [withStatus, filter]);
+  const shown = useMemo(
+    () =>
+      withStatus
+        .filter((o) => o.latitude != null && o.longitude != null && (!filter || o.status === filter))
+        .map((o) => ({ ...o, latitude: o.latitude as number, longitude: o.longitude as number })),
+    [withStatus, filter]
+  );
   const counts = useMemo(() => {
     const c: Record<Status, number> = { new: 0, visited: 0, once: 0, repeat: 0 };
     withStatus.forEach((o) => c[o.status]++);
@@ -139,7 +174,7 @@ export default function ScrappyDaveMap() {
     const q = search.trim().toLowerCase();
     if (!q) return [];
     return withStatus
-      .filter((o) => `${o.name} ${o.address || ""} ${o.contact || ""}`.toLowerCase().includes(q))
+      .filter((o) => `${o.name} ${o.city || ""} ${o.address || ""} ${o.contact || ""} ${o.notes || ""}`.toLowerCase().includes(q))
       .slice(0, 8);
   }, [search, withStatus]);
   const selected = withStatus.find((o) => o.id === selectedId) || null;
@@ -148,12 +183,13 @@ export default function ScrappyDaveMap() {
     if (placing) return;
     setSelectedId(id);
     setPanel(id ? "office" : null);
-    setVisit({ day: today(), bought: false, note: "" });
+    setVisit({ day: today(), bought: false, grams: "", note: "" });
+    setNotesDraft(null);
     setError(null);
   };
   const goTo = (o: Office) => {
     select(o.id);
-    setFlyTo({ lat: o.latitude, lng: o.longitude, key: Date.now() });
+    if (o.latitude != null && o.longitude != null) setFlyTo({ lat: o.latitude, lng: o.longitude, key: Date.now() });
     setSearch("");
   };
 
@@ -191,11 +227,21 @@ export default function ScrappyDaveMap() {
     if (!selected) return;
     setBusy(true);
     const r = await api("/api/scrappy/visits", "POST", {
-      office_id: selected.id, visited_on: visit.day, bought: visit.bought, note: visit.note,
+      office_id: selected.id, visited_on: visit.day, bought: visit.bought, grams: visit.grams, note: visit.note,
     });
     setBusy(false);
     if (!r.ok) return setError(r.data.error || "Couldn't save the visit.");
-    setVisit({ day: today(), bought: false, note: "" });
+    setVisit({ day: today(), bought: false, grams: "", note: "" });
+    load();
+  }
+
+  async function saveNotes() {
+    if (!selected || notesDraft === null) return;
+    setBusy(true);
+    const r = await api("/api/scrappy/offices", "PATCH", { id: selected.id, notes: notesDraft });
+    setBusy(false);
+    if (!r.ok) return setError(r.data.error || "Couldn't save the notes.");
+    setNotesDraft(null);
     load();
   }
 
@@ -259,7 +305,7 @@ export default function ScrappyDaveMap() {
                     <span className="dot" style={{ background: STATUS[o.status].color }} />
                     <span>
                       <b>{o.name}</b>
-                      {o.address && <small>{o.address}</small>}
+                      {(o.address || o.city) && <small>{o.address || o.city}</small>}
                     </span>
                   </button>
                 ))}
@@ -296,6 +342,10 @@ export default function ScrappyDaveMap() {
             <button onClick={signOut} className="link">Sign out</button>
           </div>
         </div>
+
+        {locating !== null && locating > 0 && (
+          <div className="banner">Placing {locating} office{locating === 1 ? "" : "s"} on the map…</div>
+        )}
 
         {/* Tap-to-place banner */}
         {placing && (
@@ -340,23 +390,56 @@ export default function ScrappyDaveMap() {
               <>
                 <span className="status" style={{ background: STATUS[selected.status].color }}>{STATUS[selected.status].label}</span>
                 <h2>{selected.name}</h2>
-                {selected.address && (
-                  <a className="meta" target="_blank" rel="noreferrer"
-                     href={`https://www.google.com/maps/dir/?api=1&destination=${selected.latitude},${selected.longitude}`}>
-                    {selected.address} ↗
-                  </a>
+                {selected.approx && (
+                  <p className="warn">
+                    Approximate spot ({selected.city || "city center"}). Use <b>Move pin</b> below to put it on the office.
+                  </p>
                 )}
+                <a className="meta" target="_blank" rel="noreferrer"
+                   href={
+                     selected.approx || selected.latitude == null
+                       ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${selected.name} ${selected.address || selected.city || ""}`)}`
+                       : `https://www.google.com/maps/dir/?api=1&destination=${selected.latitude},${selected.longitude}`
+                   }>
+                  {selected.address || selected.city || "Directions"} ↗
+                </a>
                 {selected.phone && <a className="meta" href={`tel:${selected.phone}`}>{selected.phone}</a>}
                 {selected.contact && <p className="meta">Contact: {selected.contact}</p>}
                 <p className="meta">
                   {selected.visits.length} visit{selected.visits.length === 1 ? "" : "s"} ·{" "}
                   {selected.visits.filter((v) => v.bought).length} bought
+                  {totalG(selected) > 0 && <> · <b style={{ color: ink }}>{fmtG(totalG(selected))} total</b></>}
                 </p>
+
+                {notesDraft === null ? (
+                  <div className="onotes" onClick={() => setNotesDraft(selected.notes || "")} title="Tap to edit">
+                    {selected.notes ? <p>{selected.notes}</p> : <p className="hint">+ Add office notes</p>}
+                  </div>
+                ) : (
+                  <div style={{ marginTop: 10 }}>
+                    <textarea
+                      autoFocus
+                      style={{ ...input, minHeight: 70, resize: "vertical" }}
+                      placeholder="Who handles scrap, best day to come by…"
+                      value={notesDraft}
+                      onChange={(e) => setNotesDraft(e.target.value)}
+                    />
+                    <div style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 6 }}>
+                      <button disabled={busy} style={{ ...btn(ink), padding: "7px 14px" }} onClick={saveNotes}>Save notes</button>
+                      <button className="link" onClick={() => setNotesDraft(null)}>Cancel</button>
+                    </div>
+                  </div>
+                )}
 
                 <div className="logbox">
                   <h3>Log a visit</h3>
                   <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                     <input type="date" style={{ ...input, width: "auto" }} value={visit.day} onChange={(e) => setVisit({ ...visit, day: e.target.value })} />
+                    <input
+                      type="number" inputMode="decimal" min="0" step="0.1" placeholder="Grams"
+                      style={{ ...input, width: 96 }} value={visit.grams}
+                      onChange={(e) => setVisit({ ...visit, grams: e.target.value, bought: visit.bought || !!e.target.value })}
+                    />
                     <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 15 }}>
                       <input type="checkbox" checked={visit.bought} onChange={(e) => setVisit({ ...visit, bought: e.target.checked })} />
                       Bought scrap
@@ -368,6 +451,7 @@ export default function ScrappyDaveMap() {
                     value={visit.note}
                     onChange={(e) => setVisit({ ...visit, note: e.target.value })}
                   />
+                  <p className="hint">Clear the date if you don&apos;t know it.</p>
                   <button disabled={busy} style={{ ...btn(ink), marginTop: 8 }} onClick={logVisit}>
                     {busy ? "Saving…" : "Save visit"}
                   </button>
@@ -380,7 +464,7 @@ export default function ScrappyDaveMap() {
                     <li key={v.id}>
                       <div className="vhead">
                         <b>{pretty(v.visited_on)}</b>
-                        {v.bought && <span className="bought">Bought</span>}
+                        {v.bought && <span className="bought">{v.grams != null ? fmtG(v.grams) : "Bought"}</span>}
                         <button className="link" onClick={() => deleteVisit(v.id)}>Delete</button>
                       </div>
                       {v.note && <p>{v.note}</p>}
@@ -445,6 +529,9 @@ export default function ScrappyDaveMap() {
         .meta { display: block; margin: 0 0 4px; color: ${dim}; font-size: 14px; text-decoration: none; }
         a.meta:hover { color: ${ink}; }
         .hint { color: ${dim}; font-size: 13px; margin: 4px 0; }
+        .onotes { margin-top: 10px; background: #fff; border: 1px dashed ${line}; border-radius: 10px; padding: 8px 12px; cursor: text; }
+        .onotes p { margin: 0; font-size: 14px; white-space: pre-wrap; }
+        .warn { background: #fff4dc; border: 1px solid #ecd39a; color: #6b5214; font-size: 13px; border-radius: 10px; padding: 8px 10px; margin: 4px 0 8px; }
         .logbox { background: #fff; border: 1px solid ${line}; border-radius: 12px; padding: 4px 14px 14px; margin-top: 16px; }
         .visits { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
         .visits li { background: #fff; border: 1px solid ${line}; border-radius: 12px; padding: 12px 14px; }

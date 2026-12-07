@@ -3,7 +3,7 @@
 //   POST   { name, address?, phone?, contact?, latitude?, longitude? } → new office.
 //          Without coordinates the address is looked up; 422 { error: "notfound" } means
 //          it couldn't be found, so the page asks you to tap the spot on the map.
-//   PATCH  { id, name?, address?, phone?, contact?, latitude?, longitude? } → edit an office
+//   PATCH  { id, name?, address?, phone?, contact?, notes?, latitude?, longitude? } → edit an office
 //   DELETE ?id=… → remove an office and its visits
 import type { NextApiRequest, NextApiResponse } from "next";
 import { parseBody, roomDb, siteUrl } from "../../../lib/room";
@@ -34,11 +34,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (req.method === "GET") {
     const { data, error } = await roomDb
       .from("scrappy_offices")
-      .select("id, name, address, phone, contact, latitude, longitude, created_at, visits:scrappy_visits(id, visited_on, bought, note, created_at)")
+      .select("id, name, city, address, phone, contact, notes, latitude, longitude, approx, created_at, visits:scrappy_visits(id, visited_on, bought, grams, note, created_at)")
       .order("name");
     if (error) return res.status(500).json({ error: error.message });
+    // Newest dated visits first, then the ones with an unknown date (newest logged first)
     for (const o of data || []) {
-      (o.visits as any[]).sort((a, b) => (b.visited_on + b.created_at).localeCompare(a.visited_on + a.created_at));
+      (o.visits as any[]).sort((a, b) => {
+        if (!!a.visited_on !== !!b.visited_on) return a.visited_on ? -1 : 1;
+        return ((b.visited_on || "") + b.created_at).localeCompare((a.visited_on || "") + a.created_at);
+      });
     }
     return res.json({ offices: data || [] });
   }
@@ -69,9 +73,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!body.id) return res.status(400).json({ error: "id required" });
     const patch: Record<string, unknown> = {};
     for (const k of ["name", "address", "phone", "contact"]) if (k in body) patch[k] = clean(body[k]);
+    if ("notes" in body) patch.notes = clean(body.notes, 4000);
     if (num(body.latitude) !== null && num(body.longitude) !== null) {
       patch.latitude = body.latitude;
       patch.longitude = body.longitude;
+      patch.approx = false; // placed by hand
     }
     if (patch.name === null) return res.status(400).json({ error: "Name is required." });
     const { error } = await roomDb.from("scrappy_offices").update(patch).eq("id", body.id);
