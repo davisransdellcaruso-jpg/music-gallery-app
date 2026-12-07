@@ -1,0 +1,92 @@
+// /api/scrappy/offices: the private Scrappy Dave office map. Password protected (lib/scrappyAuth).
+//   GET    → every office with its visits (newest first)
+//   POST   { name, address?, phone?, contact?, latitude?, longitude? } → new office.
+//          Without coordinates the address is looked up; 422 { error: "notfound" } means
+//          it couldn't be found, so the page asks you to tap the spot on the map.
+//   PATCH  { id, name?, address?, phone?, contact?, latitude?, longitude? } → edit an office
+//   DELETE ?id=… → remove an office and its visits
+import type { NextApiRequest, NextApiResponse } from "next";
+import { parseBody, roomDb, siteUrl } from "../../../lib/room";
+import { signedIn } from "../../../lib/scrappyAuth";
+
+const clean = (v: unknown, max = 300) => (typeof v === "string" ? v.trim().slice(0, max) || null : null);
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+// Address → coordinates via OpenStreetMap's Nominatim (free; asks for an identifying User-Agent).
+async function geocode(q: string): Promise<{ lat: number; lng: number } | null> {
+  try {
+    const r = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us,ca&q=${encodeURIComponent(q)}`,
+      { headers: { "User-Agent": `scrappydave-office-map (${siteUrl()})` } }
+    );
+    if (!r.ok) return null;
+    const [hit] = await r.json();
+    return hit ? { lat: parseFloat(hit.lat), lng: parseFloat(hit.lon) } : null;
+  } catch {
+    return null;
+  }
+}
+
+export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  res.setHeader("Cache-Control", "no-store");
+  if (!signedIn(req)) return res.status(401).json({ error: "signin" });
+
+  if (req.method === "GET") {
+    const { data, error } = await roomDb
+      .from("scrappy_offices")
+      .select("id, name, address, phone, contact, latitude, longitude, created_at, visits:scrappy_visits(id, visited_on, bought, note, created_at)")
+      .order("name");
+    if (error) return res.status(500).json({ error: error.message });
+    for (const o of data || []) {
+      (o.visits as any[]).sort((a, b) => (b.visited_on + b.created_at).localeCompare(a.visited_on + a.created_at));
+    }
+    return res.json({ offices: data || [] });
+  }
+
+  const body = parseBody(req);
+
+  if (req.method === "POST") {
+    const name = clean(body.name, 120);
+    if (!name) return res.status(400).json({ error: "Name is required." });
+    const address = clean(body.address);
+    let lat = num(body.latitude);
+    let lng = num(body.longitude);
+    if (lat === null || lng === null) {
+      const hit = address ? await geocode(address) : null;
+      if (!hit) return res.status(422).json({ error: "notfound" });
+      ({ lat, lng } = hit);
+    }
+    const { data, error } = await roomDb
+      .from("scrappy_offices")
+      .insert({ name, address, phone: clean(body.phone, 40), contact: clean(body.contact, 120), latitude: lat, longitude: lng })
+      .select("id")
+      .single();
+    if (error) return res.status(500).json({ error: error.message });
+    return res.json({ id: data.id });
+  }
+
+  if (req.method === "PATCH") {
+    if (!body.id) return res.status(400).json({ error: "id required" });
+    const patch: Record<string, unknown> = {};
+    for (const k of ["name", "address", "phone", "contact"]) if (k in body) patch[k] = clean(body[k]);
+    if (num(body.latitude) !== null && num(body.longitude) !== null) {
+      patch.latitude = body.latitude;
+      patch.longitude = body.longitude;
+    }
+    if (patch.name === null) return res.status(400).json({ error: "Name is required." });
+    const { error } = await roomDb.from("scrappy_offices").update(patch).eq("id", body.id);
+    if (error) return res.status(500).json({ error: error.message });
+    return res.json({ ok: true });
+  }
+
+  if (req.method === "DELETE") {
+    const id = req.query.id as string;
+    if (!id) return res.status(400).json({ error: "id required" });
+    const { error } = await roomDb.from("scrappy_offices").delete().eq("id", id);
+    if (error) return res.status(500).json({ error: error.message });
+    return res.json({ ok: true });
+  }
+
+  res.setHeader("Allow", "GET, POST, PATCH, DELETE");
+  return res.status(405).end();
+}

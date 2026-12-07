@@ -21,6 +21,8 @@ const SENT_KEY = "dc_visit_sent";
 export default function ListenerPing() {
   useEffect(() => {
     if (isNoTrack()) return; // your own devices don't get a dot
+    // Business pages (dental scrap) aren't music listeners
+    if (window.location.pathname.startsWith("/scrappydave")) return;
     try {
       // A random ID for this browser, so one person = one dot
       let id = localStorage.getItem(ID_KEY);

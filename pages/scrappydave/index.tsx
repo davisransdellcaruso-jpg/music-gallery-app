@@ -1,0 +1,464 @@
+// /scrappydave: private, password-protected map of the dental offices Scrappy Dave works with.
+// Pin colour = where things stand (from the visit log). Tap a pin for its notes and to log a visit.
+// The public business info page lives at /scrappydave/info.
+import Head from "next/head";
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { STATUS, type Status } from "../../lib/scrappyStatus";
+
+const ScrappyMap = dynamic(() => import("../../components/ScrappyMap"), { ssr: false });
+
+type Visit = { id: string; visited_on: string; bought: boolean; note: string | null; created_at: string };
+type Office = {
+  id: string;
+  name: string;
+  address: string | null;
+  phone: string | null;
+  contact: string | null;
+  latitude: number;
+  longitude: number;
+  visits: Visit[];
+};
+
+const REGIONS = [
+  { name: "Michigan", lat: 43.6, lng: -84.6, zoom: 6.2 },
+  { name: "Toledo", lat: 41.654, lng: -83.537, zoom: 11 },
+  { name: "Fort Wayne", lat: 41.079, lng: -85.139, zoom: 11 },
+  { name: "Chicago", lat: 41.878, lng: -87.63, zoom: 10 },
+  { name: "Cleveland", lat: 41.499, lng: -81.694, zoom: 10 },
+  { name: "Toronto", lat: 43.653, lng: -79.383, zoom: 10 },
+];
+
+const ink = "#1d2a33";
+const line = "#e3ddd2";
+const dim = "#66737d";
+
+function statusOf(o: Office): Status {
+  if (!o.visits.length) return "new";
+  const buys = o.visits.filter((v) => v.bought).length;
+  return buys >= 2 ? "repeat" : buys === 1 ? "once" : "visited";
+}
+
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+const pretty = (day: string) =>
+  new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+
+async function api(path: string, method = "GET", body?: unknown) {
+  const r = await fetch(path, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await r.json().catch(() => ({}));
+  return { ok: r.ok, status: r.status, data };
+}
+
+const input: React.CSSProperties = {
+  width: "100%", boxSizing: "border-box", padding: "10px 12px", border: `1px solid ${line}`,
+  borderRadius: 10, font: "inherit", fontSize: 15, background: "#fff", color: ink,
+};
+const btn = (bg: string, fg = "#fff"): React.CSSProperties => ({
+  background: bg, color: fg, border: "none", borderRadius: 999, padding: "10px 18px",
+  font: "inherit", fontWeight: 600, fontSize: 14, cursor: "pointer",
+});
+const chip: React.CSSProperties = {
+  ...btn("rgba(255,255,255,.95)", ink), padding: "7px 12px", fontSize: 13, boxShadow: "0 1px 4px rgba(0,0,0,.15)",
+};
+
+// ───────────────────────────── password gate ─────────────────────────────
+function Gate({ onIn }: { onIn: () => void }) {
+  const [pw, setPw] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setErr(null);
+    const r = await api("/api/scrappy/login", "POST", { password: pw });
+    setBusy(false);
+    if (r.ok) onIn();
+    else setErr(r.data.error || "Couldn't sign in.");
+  };
+  return (
+    <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: ink, padding: 24 }}>
+      <form onSubmit={submit} style={{ background: "#f7f4ee", borderRadius: 16, padding: 28, width: "100%", maxWidth: 340 }}>
+        <h1 style={{ fontFamily: "Georgia, serif", margin: "0 0 4px", fontSize: 28, color: ink }}>Scrappy Dave</h1>
+        <p style={{ margin: "0 0 20px", color: dim, fontSize: 14 }}>Office map. Private.</p>
+        <input type="password" autoFocus placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} style={input} />
+        {err && <p style={{ color: "#b3412e", fontSize: 14, margin: "10px 0 0" }}>{err}</p>}
+        <button disabled={busy || !pw} style={{ ...btn(ink), width: "100%", marginTop: 14, opacity: busy || !pw ? 0.6 : 1 }}>
+          {busy ? "…" : "Open map"}
+        </button>
+      </form>
+    </main>
+  );
+}
+
+// ───────────────────────────── page ─────────────────────────────
+export default function ScrappyDaveMap() {
+  const [authed, setAuthed] = useState<boolean | null>(null);
+  const [offices, setOffices] = useState<Office[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [flyTo, setFlyTo] = useState<{ lat: number; lng: number; zoom?: number; key: number } | null>(null);
+  const [fitAllKey, setFitAllKey] = useState(0);
+  const [panel, setPanel] = useState<"office" | "add" | null>(null);
+  const [placing, setPlacing] = useState<null | { kind: "new" } | { kind: "move"; id: string }>(null);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<Status | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // new-office form
+  const [form, setForm] = useState({ name: "", address: "", phone: "", contact: "" });
+  // visit form
+  const [visit, setVisit] = useState({ day: today(), bought: false, note: "" });
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    const r = await api("/api/scrappy/offices");
+    if (r.status === 401) return setAuthed(false);
+    if (!r.ok) return setError(r.data.error || "Couldn't load offices. Has scrappy.sql been run in Supabase?");
+    setAuthed(true);
+    setOffices(r.data.offices);
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const withStatus = useMemo(() => offices.map((o) => ({ ...o, status: statusOf(o) })), [offices]);
+  const shown = useMemo(() => withStatus.filter((o) => !filter || o.status === filter), [withStatus, filter]);
+  const counts = useMemo(() => {
+    const c: Record<Status, number> = { new: 0, visited: 0, once: 0, repeat: 0 };
+    withStatus.forEach((o) => c[o.status]++);
+    return c;
+  }, [withStatus]);
+  const matches = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return [];
+    return withStatus
+      .filter((o) => `${o.name} ${o.address || ""} ${o.contact || ""}`.toLowerCase().includes(q))
+      .slice(0, 8);
+  }, [search, withStatus]);
+  const selected = withStatus.find((o) => o.id === selectedId) || null;
+
+  const select = (id: string | null) => {
+    if (placing) return;
+    setSelectedId(id);
+    setPanel(id ? "office" : null);
+    setVisit({ day: today(), bought: false, note: "" });
+    setError(null);
+  };
+  const goTo = (o: Office) => {
+    select(o.id);
+    setFlyTo({ lat: o.latitude, lng: o.longitude, key: Date.now() });
+    setSearch("");
+  };
+
+  async function saveOffice(coords?: { lat: number; lng: number }) {
+    setBusy(true);
+    setError(null);
+    const r = await api("/api/scrappy/offices", "POST", {
+      ...form,
+      ...(coords ? { latitude: coords.lat, longitude: coords.lng } : {}),
+    });
+    setBusy(false);
+    if (r.status === 422) {
+      setPlacing({ kind: "new" });
+      return;
+    }
+    if (!r.ok) return setError(r.data.error || "Couldn't save.");
+    setPlacing(null);
+    setForm({ name: "", address: "", phone: "", contact: "" });
+    await load();
+    setSelectedId(r.data.id);
+    setPanel("office");
+    if (coords) setFlyTo({ ...coords, key: Date.now() });
+  }
+
+  async function onPlace(lat: number, lng: number) {
+    if (!placing) return;
+    if (placing.kind === "new") return saveOffice({ lat, lng });
+    const id = placing.id;
+    setPlacing(null);
+    await api("/api/scrappy/offices", "PATCH", { id, latitude: lat, longitude: lng });
+    await load();
+  }
+
+  async function logVisit() {
+    if (!selected) return;
+    setBusy(true);
+    const r = await api("/api/scrappy/visits", "POST", {
+      office_id: selected.id, visited_on: visit.day, bought: visit.bought, note: visit.note,
+    });
+    setBusy(false);
+    if (!r.ok) return setError(r.data.error || "Couldn't save the visit.");
+    setVisit({ day: today(), bought: false, note: "" });
+    load();
+  }
+
+  async function deleteVisit(id: string) {
+    if (!window.confirm("Delete this visit note?")) return;
+    await api(`/api/scrappy/visits?id=${id}`, "DELETE");
+    load();
+  }
+
+  async function deleteOffice() {
+    if (!selected || !window.confirm(`Delete ${selected.name} and all its visit notes? This can't be undone.`)) return;
+    await api(`/api/scrappy/offices?id=${selected.id}`, "DELETE");
+    select(null);
+    load();
+  }
+
+  async function signOut() {
+    await api("/api/scrappy/login", "DELETE");
+    setAuthed(false);
+    setOffices([]);
+  }
+
+  const head = (
+    <Head>
+      <title>Scrappy Dave · Office map</title>
+      <meta name="robots" content="noindex, nofollow" />
+      <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+    </Head>
+  );
+
+  if (authed === null && !error) return <>{head}<main style={{ minHeight: "100vh", background: ink }} /></>;
+  if (authed === false) return <>{head}<Gate onIn={load} /></>;
+
+  return (
+    <>
+      {head}
+      <div className="sdm">
+        <ScrappyMap
+          offices={shown}
+          selectedId={selectedId}
+          onSelect={select}
+          placing={!!placing}
+          onPlace={onPlace}
+          flyTo={flyTo}
+          fitAllKey={fitAllKey}
+        />
+
+        {/* Top bar: search + regions */}
+        <div className="top">
+          <div className="searchwrap">
+            <input
+              style={{ ...input, borderRadius: 999, boxShadow: "0 1px 6px rgba(0,0,0,.18)", border: "none" }}
+              placeholder="Find an office…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            {matches.length > 0 && (
+              <div className="results">
+                {matches.map((o) => (
+                  <button key={o.id} onClick={() => goTo(o)} className="result">
+                    <span className="dot" style={{ background: STATUS[o.status].color }} />
+                    <span>
+                      <b>{o.name}</b>
+                      {o.address && <small>{o.address}</small>}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="regions">
+            <button style={chip} onClick={() => setFitAllKey((k) => k + 1)}>All</button>
+            {REGIONS.map((r) => (
+              <button key={r.name} style={chip} onClick={() => setFlyTo({ lat: r.lat, lng: r.lng, zoom: r.zoom, key: Date.now() })}>
+                {r.name}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Legend (tap a status to show only those pins) */}
+        <div className="legend">
+          {(Object.keys(STATUS) as Status[]).map((s) => (
+            <button
+              key={s}
+              className={`leg ${filter && filter !== s ? "off" : ""}`}
+              onClick={() => setFilter((f) => (f === s ? null : s))}
+            >
+              <span className="dot" style={{ background: STATUS[s].color }} />
+              {STATUS[s].label}
+              <b>{counts[s]}</b>
+            </button>
+          ))}
+          <div className="legfoot">
+            <button style={{ ...btn(ink), padding: "8px 14px" }} onClick={() => { setSelectedId(null); setPanel("add"); setError(null); }}>
+              + Add office
+            </button>
+            <button onClick={signOut} className="link">Sign out</button>
+          </div>
+        </div>
+
+        {/* Tap-to-place banner */}
+        {placing && (
+          <div className="banner">
+            {placing.kind === "new"
+              ? "Couldn't find that address. Tap the spot on the map where the office is."
+              : "Tap the new spot for this pin."}
+            <button className="link light" onClick={() => setPlacing(null)}>Cancel</button>
+          </div>
+        )}
+
+        {/* Side panel */}
+        {panel && !placing && (
+          <aside className="panel">
+            <button className="close" onClick={() => select(null)} aria-label="Close">×</button>
+
+            {panel === "add" && (
+              <>
+                <h2>Add an office</h2>
+                <form
+                  onSubmit={(e) => { e.preventDefault(); saveOffice(); }}
+                  style={{ display: "grid", gap: 10 }}
+                >
+                  <input style={input} placeholder="Office name *" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+                  <input style={input} placeholder="Street address, city, state" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+                  <input style={input} placeholder="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+                  <input style={input} placeholder="Contact person" value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} />
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <button disabled={busy || !form.name.trim()} style={{ ...btn(ink), opacity: busy || !form.name.trim() ? 0.6 : 1 }}>
+                      {busy ? "Finding it…" : "Save & place pin"}
+                    </button>
+                    <button type="button" disabled={!form.name.trim()} style={btn("#efe8db", ink)} onClick={() => setPlacing({ kind: "new" })}>
+                      Tap it on the map
+                    </button>
+                  </div>
+                  <p className="hint">New offices start gray until you log a visit.</p>
+                </form>
+              </>
+            )}
+
+            {panel === "office" && selected && (
+              <>
+                <span className="status" style={{ background: STATUS[selected.status].color }}>{STATUS[selected.status].label}</span>
+                <h2>{selected.name}</h2>
+                {selected.address && (
+                  <a className="meta" target="_blank" rel="noreferrer"
+                     href={`https://www.google.com/maps/dir/?api=1&destination=${selected.latitude},${selected.longitude}`}>
+                    {selected.address} ↗
+                  </a>
+                )}
+                {selected.phone && <a className="meta" href={`tel:${selected.phone}`}>{selected.phone}</a>}
+                {selected.contact && <p className="meta">Contact: {selected.contact}</p>}
+                <p className="meta">
+                  {selected.visits.length} visit{selected.visits.length === 1 ? "" : "s"} ·{" "}
+                  {selected.visits.filter((v) => v.bought).length} bought
+                </p>
+
+                <div className="logbox">
+                  <h3>Log a visit</h3>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                    <input type="date" style={{ ...input, width: "auto" }} value={visit.day} onChange={(e) => setVisit({ ...visit, day: e.target.value })} />
+                    <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 15 }}>
+                      <input type="checkbox" checked={visit.bought} onChange={(e) => setVisit({ ...visit, bought: e.target.checked })} />
+                      Bought scrap
+                    </label>
+                  </div>
+                  <textarea
+                    style={{ ...input, minHeight: 84, marginTop: 8, resize: "vertical" }}
+                    placeholder="Notes: who you talked to, what they had, follow-up…"
+                    value={visit.note}
+                    onChange={(e) => setVisit({ ...visit, note: e.target.value })}
+                  />
+                  <button disabled={busy} style={{ ...btn(ink), marginTop: 8 }} onClick={logVisit}>
+                    {busy ? "Saving…" : "Save visit"}
+                  </button>
+                </div>
+
+                <h3>Visits</h3>
+                {selected.visits.length === 0 && <p className="hint">No visits yet.</p>}
+                <ul className="visits">
+                  {selected.visits.map((v) => (
+                    <li key={v.id}>
+                      <div className="vhead">
+                        <b>{pretty(v.visited_on)}</b>
+                        {v.bought && <span className="bought">Bought</span>}
+                        <button className="link" onClick={() => deleteVisit(v.id)}>Delete</button>
+                      </div>
+                      {v.note && <p>{v.note}</p>}
+                    </li>
+                  ))}
+                </ul>
+
+                <div style={{ display: "flex", gap: 16, marginTop: 24 }}>
+                  <button className="link" onClick={() => setPlacing({ kind: "move", id: selected.id })}>Move pin</button>
+                  <button className="link danger" onClick={deleteOffice}>Delete office</button>
+                </div>
+              </>
+            )}
+
+            {error && <p style={{ color: "#b3412e", fontSize: 14 }}>{error}</p>}
+          </aside>
+        )}
+        {!panel && error && <div className="banner">{error}</div>}
+      </div>
+
+      <style jsx global>{`
+        body { background: ${ink}; }
+      `}</style>
+      <style jsx>{`
+        .sdm {
+          position: fixed; inset: 0; overflow: hidden; color: ${ink};
+          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+        }
+        .top { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 10; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+        .top > * { pointer-events: auto; }
+        .searchwrap { position: relative; max-width: 360px; }
+        .results { position: absolute; top: 46px; left: 0; right: 0; background: #fff; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.2); overflow: hidden; }
+        .result { display: flex; gap: 10px; align-items: center; width: 100%; padding: 10px 12px; border: none; background: none; text-align: left; font: inherit; cursor: pointer; color: ${ink}; }
+        .result:hover { background: #f4efe6; }
+        .result small { display: block; color: ${dim}; font-size: 12px; }
+        .regions { display: flex; gap: 6px; flex-wrap: wrap; }
+        .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; display: inline-block; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.15); }
+        .legend {
+          position: absolute; left: 12px; bottom: 24px; z-index: 10; background: rgba(255,255,255,.96);
+          border-radius: 14px; padding: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.2); display: grid; gap: 2px; min-width: 200px;
+        }
+        .leg { display: flex; align-items: center; gap: 8px; border: none; background: none; font: inherit; font-size: 14px; padding: 5px 6px; border-radius: 8px; cursor: pointer; color: ${ink}; text-align: left; }
+        .leg:hover { background: #f4efe6; }
+        .leg b { margin-left: auto; padding-left: 12px; }
+        .leg.off { opacity: .35; }
+        .legfoot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; gap: 12px; }
+        .link { background: none; border: none; padding: 0; font: inherit; font-size: 13px; color: ${dim}; text-decoration: underline; cursor: pointer; }
+        .link.light { color: #fff; margin-left: 12px; }
+        .link.danger { color: #b3412e; }
+        .banner {
+          position: absolute; top: 108px; left: 50%; transform: translateX(-50%); z-index: 20; background: ${ink}; color: #fff;
+          padding: 10px 16px; border-radius: 999px; font-size: 14px; box-shadow: 0 2px 10px rgba(0,0,0,.3); max-width: 90vw; text-align: center;
+        }
+        .panel {
+          position: absolute; top: 12px; right: 12px; bottom: 12px; width: 380px; z-index: 15; background: #f7f4ee;
+          border-radius: 16px; box-shadow: 0 4px 24px rgba(0,0,0,.25); padding: 22px; overflow-y: auto; box-sizing: border-box;
+        }
+        .panel h2 { font-family: Georgia, serif; font-size: 24px; margin: 8px 0 8px; }
+        .panel h3 { font-size: 15px; margin: 20px 0 8px; }
+        .close { position: absolute; top: 10px; right: 12px; border: none; background: none; font-size: 26px; cursor: pointer; color: ${dim}; }
+        .status { display: inline-block; color: #fff; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
+        .meta { display: block; margin: 0 0 4px; color: ${dim}; font-size: 14px; text-decoration: none; }
+        a.meta:hover { color: ${ink}; }
+        .hint { color: ${dim}; font-size: 13px; margin: 4px 0; }
+        .logbox { background: #fff; border: 1px solid ${line}; border-radius: 12px; padding: 4px 14px 14px; margin-top: 16px; }
+        .visits { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+        .visits li { background: #fff; border: 1px solid ${line}; border-radius: 12px; padding: 12px 14px; }
+        .visits p { margin: 6px 0 0; font-size: 14px; white-space: pre-wrap; line-height: 1.45; }
+        .vhead { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+        .vhead .link { margin-left: auto; font-size: 12px; }
+        .bought { background: #2e9b5a; color: #fff; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+        @media (max-width: 760px) {
+          .panel { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 72vh; border-radius: 16px 16px 0 0; }
+          .legend { bottom: 16px; min-width: 0; }
+          .regions { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+          .regions button { flex: none; }
+        }
+      `}</style>
+    </>
+  );
+}
