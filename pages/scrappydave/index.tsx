@@ -66,6 +66,31 @@ async function lookup(q: string): Promise<{ lat: number; lng: number } | null> {
   }
 }
 
+// Distance in km between two points
+function km(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
+  const r = Math.PI / 180;
+  const x = Math.sin(((b.lat - a.lat) * r) / 2) ** 2 +
+    Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(((b.lng - a.lng) * r) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(x));
+}
+
+// Offices whose pin location has already been checked, remembered in this browser
+const CHECKED_KEY = "scrappy_pins_checked_v1";
+function readChecked(): Set<string> {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(CHECKED_KEY) || "[]"));
+  } catch {
+    return new Set();
+  }
+}
+function writeChecked(ids: Set<string>) {
+  try {
+    localStorage.setItem(CHECKED_KEY, JSON.stringify(Array.from(ids)));
+  } catch {
+    /* storage blocked: it'll just check again next time */
+  }
+}
+
 async function api(path: string, method = "GET", body?: unknown) {
   const r = await fetch(path, {
     method,
@@ -129,7 +154,7 @@ export default function ScrappyDaveMap() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Status | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [locating, setLocating] = useState<number | null>(null); // offices still being placed
+  const [locating, setLocating] = useState<{ label: string; n: number } | null>(null); // placement progress
 
   // new-office form
   const [form, setForm] = useState({ name: "", address: "", phone: "", contact: "" });
@@ -147,44 +172,77 @@ export default function ScrappyDaveMap() {
   }, []);
 
   // Offices added by import have no map position yet. Your browser looks each one up on
-  // OpenStreetMap (name + city first, then the city centre, nudged so pins don't stack),
-  // saves it, and drops the pin straight away. Lookups are spaced 1 second apart, as
-  // OpenStreetMap asks. Offices parked in central Michigan by the old server lookup are redone.
+  // OpenStreetMap and saves it, dropping the pin straight away. A name match only counts if
+  // it's within 40 km of the office's own city (otherwise e.g. "Walter Phillips DDS" lands in
+  // Mississippi); if not, the pin goes near the city centre, flagged as approximate.
+  // Pins placed earlier are checked once the same way (remembered per browser), so ones that
+  // landed in the wrong place get pulled back to their city. Lookups are 1 second apart.
   const needsPlacing = (o: Office) =>
     o.latitude == null || (o.approx && o.latitude === PARKED.lat && o.longitude === PARKED.lng);
   const hasTodo = offices.some(needsPlacing);
+  const loaded = offices.length > 0;
   const placingRun = useRef(false);
   useEffect(() => {
-    if (!hasTodo || placingRun.current) return;
+    if (!loaded || placingRun.current) return;
+    const checked = readChecked();
+    const todo = offices.filter(needsPlacing);
+    const toCheck = offices.filter(
+      (o) => !needsPlacing(o) && !o.approx && o.city && o.latitude != null && !checked.has(o.id)
+    );
+    if (!todo.length && !toCheck.length) return;
     placingRun.current = true;
     let stop = false;
     (async () => {
-      const todo = offices.filter(needsPlacing);
       const centres = new Map<string, { lat: number; lng: number } | null>();
+      const centreOf = async (city: string) => {
+        if (!centres.has(city)) {
+          centres.set(city, await lookup(city));
+          await wait(1100);
+        }
+        return centres.get(city) ?? null;
+      };
+      const near = (c: { lat: number; lng: number }) => ({
+        lat: c.lat + (Math.random() - 0.5) * 0.012,
+        lng: c.lng + (Math.random() - 0.5) * 0.016,
+      });
+      const save = async (id: string, lat: number, lng: number, approx: boolean) => {
+        await api("/api/scrappy/offices", "PATCH", { id, latitude: lat, longitude: lng, approx });
+        setOffices((prev) => prev.map((x) => (x.id === id ? { ...x, latitude: lat, longitude: lng, approx } : x)));
+      };
+
+      // 1) Place offices with no position yet
       let left = todo.length;
       let missed = 0;
-      setLocating(left);
       for (const o of todo) {
         if (stop) break;
-        let spot = o.city ? await lookup(`${o.name}, ${o.city}`) : null;
-        let approx = false;
-        if (!spot && o.city) {
-          approx = true;
-          if (!centres.has(o.city)) {
-            await wait(1100);
-            centres.set(o.city, await lookup(o.city));
-          }
-          const c = centres.get(o.city);
-          if (c) spot = { lat: c.lat + (Math.random() - 0.5) * 0.012, lng: c.lng + (Math.random() - 0.5) * 0.016 };
-        }
-        if (spot && !stop) {
-          const { lat, lng } = spot;
-          await api("/api/scrappy/offices", "PATCH", { id: o.id, latitude: lat, longitude: lng, approx });
-          setOffices((prev) => prev.map((x) => (x.id === o.id ? { ...x, latitude: lat, longitude: lng, approx } : x)));
-        } else missed++;
-        setLocating(--left);
+        setLocating({ label: "Placing", n: left });
+        const c = o.city ? await centreOf(o.city) : null;
+        let hit = o.city ? await lookup(`${o.name}, ${o.city}`) : null;
         await wait(1100);
+        if (hit && c && km(hit, c) > 40) hit = null; // matched a same-named place elsewhere
+        if (hit) await save(o.id, hit.lat, hit.lng, false);
+        else if (c) {
+          const p = near(c);
+          await save(o.id, p.lat, p.lng, true);
+        } else missed++;
+        left--;
       }
+
+      // 2) Check pins placed earlier: pull far-off ones back to their city
+      left = toCheck.length;
+      for (const o of toCheck) {
+        if (stop) break;
+        setLocating({ label: "Checking pin locations", n: left });
+        const c = await centreOf(o.city as string);
+        if (c && km({ lat: o.latitude as number, lng: o.longitude as number }, c) > 40) {
+          const p = near(c);
+          await save(o.id, p.lat, p.lng, true);
+        }
+        if (c) checked.add(o.id);
+        left--;
+      }
+      writeChecked(checked);
+
       setLocating(null);
       placingRun.current = false;
       if (stop) return;
@@ -196,7 +254,7 @@ export default function ScrappyDaveMap() {
       placingRun.current = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasTodo]);
+  }, [loaded, hasTodo]);
 
   useEffect(() => {
     load();
@@ -368,12 +426,17 @@ export default function ScrappyDaveMap() {
           </div>
         </div>
 
-        {/* Legend (tap a status to show only those pins) */}
+        {/* Legend: tap a status to show only those pins, or All for everything */}
         <div className="legend">
+          <button className={`leg ${filter ? "off" : "on"}`} onClick={() => setFilter(null)}>
+            <span className="dot all" />
+            All
+            <b>{withStatus.length}</b>
+          </button>
           {(Object.keys(STATUS) as Status[]).map((s) => (
             <button
               key={s}
-              className={`leg ${filter && filter !== s ? "off" : ""}`}
+              className={`leg ${filter === s ? "on" : filter ? "off" : ""}`}
               onClick={() => setFilter((f) => (f === s ? null : s))}
             >
               <span className="dot" style={{ background: STATUS[s].color }} />
@@ -389,8 +452,12 @@ export default function ScrappyDaveMap() {
           </div>
         </div>
 
-        {locating !== null && locating > 0 && (
-          <div className="banner">Placing {locating} office{locating === 1 ? "" : "s"} on the map…</div>
+        {locating && locating.n > 0 && (
+          <div className="banner">
+            {locating.label === "Placing"
+              ? `Placing ${locating.n} office${locating.n === 1 ? "" : "s"} on the map…`
+              : `Checking pin locations… ${locating.n} left`}
+          </div>
         )}
 
         {/* Tap-to-place banner */}
@@ -556,6 +623,8 @@ export default function ScrappyDaveMap() {
         .leg:hover { background: #f4efe6; }
         .leg b { margin-left: auto; padding-left: 12px; }
         .leg.off { opacity: .35; }
+        .leg.on { background: #efe8db; }
+        .dot.all { background: conic-gradient(#8f98a0 0 25%, #3b7dd8 0 50%, #d39b2a 0 75%, #2e9b5a 0); }
         .legfoot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; gap: 12px; }
         .link { background: none; border: none; padding: 0; font: inherit; font-size: 13px; color: ${dim}; text-decoration: underline; cursor: pointer; }
         .link.light { color: #fff; margin-left: 12px; }
