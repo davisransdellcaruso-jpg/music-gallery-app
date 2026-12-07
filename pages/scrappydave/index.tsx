@@ -3,7 +3,7 @@
 // The public business info page lives at /scrappydave/info.
 import Head from "next/head";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { STATUS, type Status } from "../../lib/scrappyStatus";
 
 const ScrappyMap = dynamic(() => import("../../components/ScrappyMap"), { ssr: false });
@@ -50,6 +50,21 @@ const pretty = (day: string | null) =>
   day ? new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "Date unknown";
 const fmtG = (g: number) => `${Math.round(g * 10) / 10} g`;
 const totalG = (o: Office) => o.visits.reduce((t, v) => t + (v.grams || 0), 0);
+
+const PARKED = { lat: 43.6, lng: -84.6 }; // where the old server lookup left offices it couldn't find
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function lookup(q: string): Promise<{ lat: number; lng: number } | null> {
+  try {
+    const r = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us,ca&q=${encodeURIComponent(q)}`
+    );
+    if (!r.ok) return null;
+    const [hit] = await r.json();
+    return hit ? { lat: parseFloat(hit.lat), lng: parseFloat(hit.lon) } : null;
+  } catch {
+    return null;
+  }
+}
 
 async function api(path: string, method = "GET", body?: unknown) {
   const r = await fetch(path, {
@@ -131,27 +146,57 @@ export default function ScrappyDaveMap() {
     setOffices(r.data.offices);
   }, []);
 
-  // Offices added by import have no map position yet: place them one at a time.
-  const unplaced = offices.filter((o) => o.latitude == null).length;
+  // Offices added by import have no map position yet. Your browser looks each one up on
+  // OpenStreetMap (name + city first, then the city centre, nudged so pins don't stack),
+  // saves it, and drops the pin straight away. Lookups are spaced 1 second apart, as
+  // OpenStreetMap asks. Offices parked in central Michigan by the old server lookup are redone.
+  const needsPlacing = (o: Office) =>
+    o.latitude == null || (o.approx && o.latitude === PARKED.lat && o.longitude === PARKED.lng);
+  const hasTodo = offices.some(needsPlacing);
+  const placingRun = useRef(false);
   useEffect(() => {
-    if (!unplaced || locating !== null) return;
+    if (!hasTodo || placingRun.current) return;
+    placingRun.current = true;
     let stop = false;
     (async () => {
-      setLocating(unplaced);
-      for (let guard = 0; guard < 500 && !stop; guard++) {
-        const r = await api("/api/scrappy/locate", "POST");
-        if (!r.ok) break;
-        setLocating(r.data.remaining);
-        if (!r.data.remaining) break;
+      const todo = offices.filter(needsPlacing);
+      const centres = new Map<string, { lat: number; lng: number } | null>();
+      let left = todo.length;
+      let missed = 0;
+      setLocating(left);
+      for (const o of todo) {
+        if (stop) break;
+        let spot = o.city ? await lookup(`${o.name}, ${o.city}`) : null;
+        let approx = false;
+        if (!spot && o.city) {
+          approx = true;
+          if (!centres.has(o.city)) {
+            await wait(1100);
+            centres.set(o.city, await lookup(o.city));
+          }
+          const c = centres.get(o.city);
+          if (c) spot = { lat: c.lat + (Math.random() - 0.5) * 0.012, lng: c.lng + (Math.random() - 0.5) * 0.016 };
+        }
+        if (spot && !stop) {
+          const { lat, lng } = spot;
+          await api("/api/scrappy/offices", "PATCH", { id: o.id, latitude: lat, longitude: lng, approx });
+          setOffices((prev) => prev.map((x) => (x.id === o.id ? { ...x, latitude: lat, longitude: lng, approx } : x)));
+        } else missed++;
+        setLocating(--left);
+        await wait(1100);
       }
       setLocating(null);
-      if (!stop) load();
+      placingRun.current = false;
+      if (stop) return;
+      setFitAllKey((k) => k + 1);
+      if (missed) setError(`${missed} office${missed === 1 ? "" : "s"} couldn't be found. Reload the page to try again.`);
     })();
     return () => {
       stop = true;
+      placingRun.current = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unplaced]);
+  }, [hasTodo]);
 
   useEffect(() => {
     load();
@@ -287,6 +332,7 @@ export default function ScrappyDaveMap() {
           onPlace={onPlace}
           flyTo={flyTo}
           fitAllKey={fitAllKey}
+          holdFit={hasTodo}
         />
 
         {/* Top bar: search + regions */}

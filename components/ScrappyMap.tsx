@@ -17,6 +17,7 @@ type Props = {
   onPlace: (lat: number, lng: number) => void;
   flyTo: { lat: number; lng: number; zoom?: number; key: number } | null;
   fitAllKey: number; // bump to frame every office again
+  holdFit?: boolean; // don't auto-frame yet (offices are still being placed)
 };
 
 // Esri World Street Map: clear streets and business names. Free to use with attribution.
@@ -68,7 +69,7 @@ function frameAll(map: maplibregl.Map, offices: MapOffice[], duration: number) {
   map.fitBounds(b, { padding: 70, maxZoom: 14, duration });
 }
 
-export default function ScrappyMap({ offices, selectedId, onSelect, placing, onPlace, flyTo, fitAllKey }: Props) {
+export default function ScrappyMap({ offices, selectedId, onSelect, placing, onPlace, flyTo, fitAllKey, holdFit }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markers = useRef<Map<string, { m: maplibregl.Marker; el: HTMLDivElement }>>(new Map());
@@ -133,10 +134,11 @@ export default function ScrappyMap({ offices, selectedId, onSelect, placing, onP
       }
     }
     // First load: frame all the offices
-    if (!fitted.current && offices.length) {
+    if (!fitted.current && offices.length && !holdFit) {
       fitted.current = true;
       frameAll(map, offices, 0);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [offices, selectedId]);
 
   useEffect(() => {

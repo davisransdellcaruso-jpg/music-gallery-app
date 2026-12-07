@@ -77,7 +77,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (num(body.latitude) !== null && num(body.longitude) !== null) {
       patch.latitude = body.latitude;
       patch.longitude = body.longitude;
-      patch.approx = false; // placed by hand
+      patch.approx = body.approx === true; // true = city-centre guess, false = exact / placed by hand
     }
     if (patch.name === null) return res.status(400).json({ error: "Name is required." });
     const { error } = await roomDb.from("scrappy_offices").update(patch).eq("id", body.id);
