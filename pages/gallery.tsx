@@ -299,35 +299,6 @@ export default function Gallery() {
                   </a>
 
                   <a
-                    href="https://soundcloud.com/davis-ransdell-caruso"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="social-link"
-                    title="SoundCloud"
-                  >
-                    <span className="social-icon soundcloud">
-                      <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      >
-                        <path d="M2.5 12.2v3.6" />
-                        <path d="M5 10.8v6.4" />
-                        <path d="M7.5 9.5v7.8" />
-                        <path
-                          d="M10 8.4v9c0 .17.13.3.3.3h8.3a3.4 3.4 0 0 0 .4-6.78 4.1 4.1 0 0 0-7.72-1.9c-.32-.4-.7-.64-1.28-.62Z"
-                          fill="currentColor"
-                          stroke="none"
-                        />
-                      </svg>
-                    </span>
-                    <span className="social-name">SoundCloud</span>
-                  </a>
-
-                  <a
                     href="https://www.youtube.com/@dav_wav"
                     target="_blank"
                     rel="noopener noreferrer"
@@ -377,30 +348,6 @@ export default function Gallery() {
                     <span className="social-name">Apple Music</span>
                   </a>
 
-                  <a
-                    href="https://www.deezer.com/mx/artist/200375387"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="social-link"
-                    title="Deezer"
-                  >
-                    <span className="social-icon deezer">
-                      <svg viewBox="0 0 24 24" fill="currentColor">
-                        {[1, 2, 3, 3, 4].map((n, col) =>
-                          Array.from({ length: n }).map((_, i) => (
-                            <rect
-                              key={`${col}-${i}`}
-                              x={1.2 + col * 4.6}
-                              y={20 - (i + 1) * 3.6 + 0.6}
-                              width="3.6"
-                              height="3"
-                            />
-                          ))
-                        )}
-                      </svg>
-                    </span>
-                    <span className="social-name">Deezer</span>
-                  </a>
                 </div>
               </div>
 
