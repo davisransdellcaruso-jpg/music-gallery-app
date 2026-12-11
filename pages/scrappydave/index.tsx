@@ -282,6 +282,16 @@ export default function ScrappyDaveMap() {
   }, [search, withStatus]);
   const selected = withStatus.find((o) => o.id === selectedId) || null;
 
+  // When Buys or Rebuys is highlighted: those offices, biggest total grams first
+  const [rankOpen, setRankOpen] = useState(true);
+  const ranked = useMemo(() => {
+    if (filter !== "once" && filter !== "repeat") return [];
+    return withStatus
+      .filter((o) => o.status === filter)
+      .map((o) => ({ o, g: totalG(o) }))
+      .sort((a, b) => b.g - a.g || a.o.name.localeCompare(b.o.name));
+  }, [withStatus, filter]);
+
   const select = (id: string | null) => {
     if (placing) return;
     setSelectedId(id);
@@ -437,13 +447,37 @@ export default function ScrappyDaveMap() {
             <button
               key={s}
               className={`leg ${filter === s ? "on" : filter ? "off" : ""}`}
-              onClick={() => setFilter((f) => (f === s ? null : s))}
+              onClick={() => { setFilter((f) => (f === s ? null : s)); setRankOpen(true); }}
             >
               <span className="dot" style={{ background: STATUS[s].color }} />
               {STATUS[s].label}
               <b>{counts[s]}</b>
             </button>
           ))}
+          {ranked.length > 0 && (
+            <div className="rank">
+              <button className="rankhead" onClick={() => setRankOpen((v) => !v)} aria-expanded={rankOpen}>
+                {STATUS[filter as Status].label}: biggest to smallest
+                <span className={`caret ${rankOpen ? "up" : ""}`}>▾</span>
+              </button>
+              {rankOpen && (
+                <ol className="ranklist">
+                  {ranked.map(({ o, g }, i) => (
+                    <li key={o.id}>
+                      <button onClick={() => goTo(o)} className={o.id === selectedId ? "sel" : ""}>
+                        <span className="rn">{i + 1}</span>
+                        <span className="rname">
+                          {o.name}
+                          {o.city && <small>{o.city}</small>}
+                        </span>
+                        <b>{g > 0 ? fmtG(g) : "—"}</b>
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          )}
           <div className="legfoot">
             <button style={{ ...btn(ink), padding: "8px 14px" }} onClick={() => { setSelectedId(null); setPanel("add"); setError(null); }}>
               + Add office
@@ -625,6 +659,18 @@ export default function ScrappyDaveMap() {
         .leg.off { opacity: .35; }
         .leg.on { background: #efe8db; }
         .dot.all { background: conic-gradient(#8f98a0 0 25%, #3b7dd8 0 50%, #d39b2a 0 75%, #2e9b5a 0); }
+        .rank { border-top: 1px solid ${line}; margin-top: 6px; padding-top: 6px; }
+        .rankhead { display: flex; align-items: center; gap: 8px; width: 100%; border: none; background: none; font: inherit; font-size: 13px; font-weight: 600; color: ${ink}; padding: 5px 6px; cursor: pointer; text-align: left; border-radius: 8px; }
+        .rankhead:hover { background: #f4efe6; }
+        .caret { margin-left: auto; transition: transform .15s; }
+        .caret.up { transform: rotate(180deg); }
+        .ranklist { list-style: none; margin: 2px 0 0; padding: 0; max-height: 38vh; overflow-y: auto; max-width: 300px; }
+        .ranklist button { display: flex; align-items: center; gap: 8px; width: 100%; border: none; background: none; font: inherit; font-size: 13px; color: ${ink}; padding: 6px; cursor: pointer; text-align: left; border-radius: 8px; }
+        .ranklist button:hover, .ranklist button.sel { background: #efe8db; }
+        .rn { color: ${dim}; font-size: 12px; width: 18px; text-align: right; flex: none; }
+        .rname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .rname small { color: ${dim}; margin-left: 6px; font-size: 11px; }
+        .ranklist b { flex: none; padding-left: 8px; }
         .legfoot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; gap: 12px; }
         .link { background: none; border: none; padding: 0; font: inherit; font-size: 13px; color: ${dim}; text-decoration: underline; cursor: pointer; }
         .link.light { color: #fff; margin-left: 12px; }
