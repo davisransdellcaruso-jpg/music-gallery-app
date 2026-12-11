@@ -5,6 +5,7 @@ import Head from "next/head";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { STATUS, type Status } from "../../lib/scrappyStatus";
+import { AREAS, inArea, placeOf, stateCode } from "../../lib/scrappyPlace";
 
 const ScrappyMap = dynamic(() => import("../../components/ScrappyMap"), { ssr: false });
 
@@ -66,26 +67,6 @@ async function lookup(q: string, details = false): Promise<{ lat: number; lng: n
   }
 }
 
-// "Canton, MI" → "Canton, Michigan". OpenStreetMap doesn't read state codes, so a bare
-// "Canton" was matching Canton, Mississippi (by Jackson). Spelling the state out, and
-// rejecting any hit that comes back in a different state or province, keeps pins home.
-const REGION_NAMES: Record<string, string> = {
-  AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut",
-  DE: "Delaware", DC: "District of Columbia", FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois",
-  IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland",
-  MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana",
-  NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico", NY: "New York",
-  NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania",
-  RI: "Rhode Island", SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah",
-  VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming",
-  ON: "Ontario", QC: "Quebec", BC: "British Columbia", AB: "Alberta", MB: "Manitoba", SK: "Saskatchewan",
-  NS: "Nova Scotia", NB: "New Brunswick", PE: "Prince Edward Island", NL: "Newfoundland and Labrador",
-};
-function placeOf(city: string): { q: string; state: string | null } {
-  const m = city.trim().match(/^(.*?),\s*([A-Za-z]{2})\.?$/);
-  const full = m ? REGION_NAMES[m[2].toUpperCase()] : undefined;
-  return full ? { q: `${m![1]}, ${full}`, state: full } : { q: city, state: null };
-}
 async function lookupIn(q: string, state: string | null) {
   const hit = await lookup(q, !!state);
   if (hit && state && hit.state && hit.state.toLowerCase() !== state.toLowerCase()) return null;
@@ -189,6 +170,10 @@ export default function ScrappyDaveMap() {
   const [visit, setVisit] = useState({ day: today(), bought: false, grams: "", note: "" });
   const [busy, setBusy] = useState(false);
   const [notesDraft, setNotesDraft] = useState<string | null>(null); // editing office notes
+  // Editing office details / past visits: only on the one claimed editing device
+  const [editor, setEditor] = useState<{ setup: boolean; claimed: boolean; editor: boolean } | null>(null);
+  const [details, setDetails] = useState<null | { name: string; city: string; address: string; phone: string; contact: string }>(null);
+  const [visitEdit, setVisitEdit] = useState<null | { id: string; day: string; grams: string; bought: boolean; note: string }>(null);
 
   const load = useCallback(async () => {
     const r = await api("/api/scrappy/offices");
@@ -196,6 +181,8 @@ export default function ScrappyDaveMap() {
     if (!r.ok) return setError(r.data.error || "Couldn't load offices. Has scrappy.sql been run in Supabase?");
     setAuthed(true);
     setOffices(r.data.offices);
+    const e = await api("/api/scrappy/editor");
+    if (e.ok) setEditor(e.data);
   }, []);
 
   // Offices added by import have no map position yet. Your browser looks each one up on
@@ -212,28 +199,35 @@ export default function ScrappyDaveMap() {
   useEffect(() => {
     if (!loaded || placingRun.current) return;
     const checked = readChecked();
+    const codeOf = (o: Office) => stateCode(o.city, o.address);
+    const outside = (o: Office) =>
+      o.latitude != null && o.longitude != null && !inArea(codeOf(o), o.latitude, o.longitude);
     const todo = offices.filter(needsPlacing);
+    // Pins sitting outside their own state are always re-checked; others once per browser
     const toCheck = offices.filter(
-      (o) => !needsPlacing(o) && o.city && o.latitude != null && !checked.has(o.id)
+      (o) => !needsPlacing(o) && o.latitude != null && (outside(o) || (o.city && !checked.has(o.id)))
     );
     if (!todo.length && !toCheck.length) return;
     placingRun.current = true;
     let stop = false;
     (async () => {
       const centres = new Map<string, { lat: number; lng: number } | null>();
-      const centreOf = async (city: string) => {
-        if (!centres.has(city)) {
-          const p = placeOf(city);
+      const centreOf = async (o: Office) => {
+        const town = o.city || o.address;
+        if (!town) return null;
+        if (!centres.has(town)) {
+          const p = placeOf(town);
           let c = await lookupIn(p.q, p.state);
           await wait(1100);
-          if (!c && p.state) {
+          if (!c && p.state && o.city) {
             // Some Michigan places are townships, not cities (Canton, Shelby, Clinton…)
-            c = await lookupIn(`${city.split(",")[0].trim()} Township, ${p.state}`, p.state);
+            c = await lookupIn(`${o.city.split(",")[0].trim()} Township, ${p.state}`, p.state);
             await wait(1100);
           }
-          centres.set(city, c);
+          if (c && !inArea(codeOf(o), c.lat, c.lng)) c = null;
+          centres.set(town, c);
         }
-        return centres.get(city) ?? null;
+        return centres.get(town) ?? null;
       };
       const near = (c: { lat: number; lng: number }) => ({
         lat: c.lat + (Math.random() - 0.5) * 0.012,
@@ -243,6 +237,14 @@ export default function ScrappyDaveMap() {
         await api("/api/scrappy/offices", "PATCH", { id, latitude: lat, longitude: lng, approx });
         setOffices((prev) => prev.map((x) => (x.id === id ? { ...x, latitude: lat, longitude: lng, approx } : x)));
       };
+      // Last resort: park it in its own state (flagged approximate) instead of somewhere else
+      const parkHome = async (o: Office) => {
+        const a = AREAS[codeOf(o) || ""];
+        if (!a) return false;
+        const p = near(a.home);
+        await save(o.id, p.lat, p.lng, true);
+        return true;
+      };
 
       // 1) Place offices with no position yet
       let left = todo.length;
@@ -250,16 +252,17 @@ export default function ScrappyDaveMap() {
       for (const o of todo) {
         if (stop) break;
         setLocating({ label: "Placing", n: left });
-        const c = o.city ? await centreOf(o.city) : null;
+        const c = await centreOf(o);
         const p = o.city ? placeOf(o.city) : null;
         let hit = p ? await lookupIn(`${o.name}, ${p.q}`, p.state) : null;
         await wait(1100);
         if (hit && c && km(hit, c) > 40) hit = null; // matched a same-named place elsewhere
+        if (hit && !inArea(codeOf(o), hit.lat, hit.lng)) hit = null;
         if (hit) await save(o.id, hit.lat, hit.lng, false);
         else if (c) {
-          const p = near(c);
-          await save(o.id, p.lat, p.lng, true);
-        } else missed++;
+          const q = near(c);
+          await save(o.id, q.lat, q.lng, true);
+        } else if (!(await parkHome(o))) missed++;
         left--;
       }
 
@@ -268,12 +271,13 @@ export default function ScrappyDaveMap() {
       for (const o of toCheck) {
         if (stop) break;
         setLocating({ label: "Checking pin locations", n: left });
-        const c = await centreOf(o.city as string);
-        if (c && km({ lat: o.latitude as number, lng: o.longitude as number }, c) > 40) {
-          const p = near(c);
-          await save(o.id, p.lat, p.lng, true);
-        }
-        if (c) checked.add(o.id);
+        const c = await centreOf(o);
+        const pin = { lat: o.latitude as number, lng: o.longitude as number };
+        if (c && (outside(o) || km(pin, c) > 40)) {
+          const q = near(c);
+          await save(o.id, q.lat, q.lng, true);
+        } else if (!c && outside(o)) await parkHome(o);
+        if (c || outside(o)) checked.add(o.id);
         left--;
       }
       writeChecked(checked);
@@ -333,6 +337,8 @@ export default function ScrappyDaveMap() {
     setPanel(id ? "office" : null);
     setVisit({ day: today(), bought: false, grams: "", note: "" });
     setNotesDraft(null);
+    setDetails(null);
+    setVisitEdit(null);
     setError(null);
   };
   const goTo = (o: Office) => {
@@ -390,6 +396,38 @@ export default function ScrappyDaveMap() {
     setBusy(false);
     if (!r.ok) return setError(r.data.error || "Couldn't save the notes.");
     setNotesDraft(null);
+    load();
+  }
+
+  async function claimEditing() {
+    if (!window.confirm("Make this the only device that can edit office details and past visits?")) return;
+    const r = await api("/api/scrappy/editor", "POST");
+    if (!r.ok) return setError(r.data.error || "Couldn't set this device.");
+    setEditor(r.data);
+  }
+
+  async function saveDetails() {
+    if (!selected || !details) return;
+    if (!details.name.trim()) return setError("Name is required.");
+    setBusy(true);
+    const r = await api("/api/scrappy/offices", "PATCH", { id: selected.id, ...details });
+    setBusy(false);
+    if (!r.ok) return setError(r.data.error || "Couldn't save the details.");
+    setDetails(null);
+    setError(null);
+    load();
+  }
+
+  async function saveVisitEdit() {
+    if (!visitEdit) return;
+    setBusy(true);
+    const r = await api("/api/scrappy/visits", "PATCH", {
+      id: visitEdit.id, visited_on: visitEdit.day, grams: visitEdit.grams, bought: visitEdit.bought, note: visitEdit.note,
+    });
+    setBusy(false);
+    if (!r.ok) return setError(r.data.error || "Couldn't save the visit.");
+    setVisitEdit(null);
+    setError(null);
     load();
   }
 
@@ -571,7 +609,31 @@ export default function ScrappyDaveMap() {
             {panel === "office" && selected && (
               <>
                 <span className="status" style={{ background: STATUS[selected.status].color }}>{STATUS[selected.status].label}</span>
-                <h2>{selected.name}</h2>
+                {details ? (
+                  <div className="editbox">
+                    <h3 style={{ marginTop: 4 }}>Edit office details</h3>
+                    <label>Name<input style={input} value={details.name} onChange={(e) => setDetails({ ...details, name: e.target.value })} /></label>
+                    <label>City<input style={input} placeholder="Canton, MI" value={details.city} onChange={(e) => setDetails({ ...details, city: e.target.value })} /></label>
+                    <label>Address<input style={input} value={details.address} onChange={(e) => setDetails({ ...details, address: e.target.value })} /></label>
+                    <label>Phone<input style={input} value={details.phone} onChange={(e) => setDetails({ ...details, phone: e.target.value })} /></label>
+                    <label>Contact<input style={input} value={details.contact} onChange={(e) => setDetails({ ...details, contact: e.target.value })} /></label>
+                    <p className="hint">Changed the location? Use <b>Move pin</b> below to put the pin on it.</p>
+                    <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+                      <button disabled={busy} style={{ ...btn(ink), padding: "8px 16px" }} onClick={saveDetails}>{busy ? "Saving…" : "Save details"}</button>
+                      <button className="link" onClick={() => setDetails(null)}>Cancel</button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="namerow">
+                    <h2>{selected.name}</h2>
+                    {editor?.editor && (
+                      <button className="link" onClick={() => setDetails({
+                        name: selected.name, city: selected.city || "", address: selected.address || "",
+                        phone: selected.phone || "", contact: selected.contact || "",
+                      })}>Edit details</button>
+                    )}
+                  </div>
+                )}
                 {selected.approx && (
                   <p className="warn">
                     Approximate spot ({selected.city || "city center"}). Use <b>Move pin</b> below to put it on the office.
@@ -642,22 +704,64 @@ export default function ScrappyDaveMap() {
                 <h3>Visits</h3>
                 {selected.visits.length === 0 && <p className="hint">No visits yet.</p>}
                 <ul className="visits">
-                  {selected.visits.map((v) => (
-                    <li key={v.id}>
-                      <div className="vhead">
-                        <b>{pretty(v.visited_on)}</b>
-                        {v.bought && <span className="bought">{v.grams != null ? fmtG(v.grams) : "Bought"}</span>}
-                        <button className="link" onClick={() => deleteVisit(v.id)}>Delete</button>
-                      </div>
-                      {v.note && <p>{v.note}</p>}
-                    </li>
-                  ))}
+                  {selected.visits.map((v) =>
+                    visitEdit?.id === v.id ? (
+                      <li key={v.id} className="vedit">
+                        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                          <input type="date" style={{ ...input, width: "auto" }} value={visitEdit.day} onChange={(e) => setVisitEdit({ ...visitEdit, day: e.target.value })} />
+                          <input
+                            type="number" inputMode="decimal" min="0" step="0.1" placeholder="Grams"
+                            style={{ ...input, width: 96 }} value={visitEdit.grams}
+                            onChange={(e) => setVisitEdit({ ...visitEdit, grams: e.target.value, bought: visitEdit.bought || !!e.target.value })}
+                          />
+                          <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 14 }}>
+                            <input type="checkbox" checked={visitEdit.bought} onChange={(e) => setVisitEdit({ ...visitEdit, bought: e.target.checked })} />
+                            Bought
+                          </label>
+                        </div>
+                        <textarea
+                          style={{ ...input, minHeight: 70, marginTop: 8, resize: "vertical" }}
+                          value={visitEdit.note}
+                          onChange={(e) => setVisitEdit({ ...visitEdit, note: e.target.value })}
+                        />
+                        <div style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 8 }}>
+                          <button disabled={busy} style={{ ...btn(ink), padding: "7px 14px" }} onClick={saveVisitEdit}>{busy ? "Saving…" : "Save"}</button>
+                          <button className="link" onClick={() => setVisitEdit(null)}>Cancel</button>
+                          <button className="link danger" style={{ marginLeft: "auto" }} onClick={() => deleteVisit(v.id)}>Delete</button>
+                        </div>
+                      </li>
+                    ) : (
+                      <li
+                        key={v.id}
+                        className={editor?.editor ? "editable" : ""}
+                        title={editor?.editor ? "Tap to edit" : undefined}
+                        onClick={() => editor?.editor && setVisitEdit({
+                          id: v.id, day: v.visited_on || "", grams: v.grams != null ? String(v.grams) : "", bought: v.bought, note: v.note || "",
+                        })}
+                      >
+                        <div className="vhead">
+                          <b>{pretty(v.visited_on)}</b>
+                          {v.bought && <span className="bought">{v.grams != null ? fmtG(v.grams) : "Bought"}</span>}
+                          {editor?.editor ? (
+                            <span className="edithint">Edit</span>
+                          ) : (
+                            <button className="link" onClick={(e) => { e.stopPropagation(); deleteVisit(v.id); }}>Delete</button>
+                          )}
+                        </div>
+                        {v.note && <p>{v.note}</p>}
+                      </li>
+                    )
+                  )}
                 </ul>
 
                 <div style={{ display: "flex", gap: 16, marginTop: 24 }}>
                   <button className="link" onClick={() => setPlacing({ kind: "move", id: selected.id })}>Move pin</button>
                   <button className="link danger" onClick={deleteOffice}>Delete office</button>
                 </div>
+                {editor?.editor && <p className="hint" style={{ marginTop: 14 }}>✎ This is your editing device. Tap a visit to edit it.</p>}
+                {editor?.setup && !editor.claimed && (
+                  <button className="link" style={{ marginTop: 14 }} onClick={claimEditing}>Make this my editing device</button>
+                )}
               </>
             )}
 
@@ -719,6 +823,14 @@ export default function ScrappyDaveMap() {
           border-radius: 16px; box-shadow: 0 4px 24px rgba(0,0,0,.25); padding: 22px; overflow-y: auto; box-sizing: border-box;
         }
         .panel h2 { font-family: Georgia, serif; font-size: 24px; margin: 8px 0 8px; }
+        .namerow { display: flex; align-items: baseline; gap: 12px; }
+        .namerow h2 { flex: 1; }
+        .editbox { background: #fff; border: 1px solid ${line}; border-radius: 12px; padding: 6px 14px 14px; margin: 8px 0 12px; display: grid; gap: 8px; }
+        .editbox label { display: grid; gap: 4px; font-size: 12px; color: ${dim}; }
+        .visits li.editable { cursor: pointer; }
+        .visits li.editable:hover { border-color: #cdbf9f; }
+        .edithint { margin-left: auto; font-size: 12px; color: ${dim}; text-decoration: underline; }
+        .vedit { border-color: #cdbf9f !important; }
         .panel h3 { font-size: 15px; margin: 20px 0 8px; }
         .close { position: absolute; top: 10px; right: 12px; border: none; background: none; font-size: 26px; cursor: pointer; color: ${dim}; }
         .status { display: inline-block; color: #fff; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }

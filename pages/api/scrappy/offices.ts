@@ -3,25 +3,33 @@
 //   POST   { name, address?, phone?, contact?, latitude?, longitude? } → new office.
 //          Without coordinates the address is looked up; 422 { error: "notfound" } means
 //          it couldn't be found, so the page asks you to tap the spot on the map.
-//   PATCH  { id, name?, address?, phone?, contact?, notes?, latitude?, longitude? } → edit an office
+//   PATCH  { id, name?, city?, address?, phone?, contact?, notes?, latitude?, longitude? } → edit an office
 //   DELETE ?id=… → remove an office and its visits
 import type { NextApiRequest, NextApiResponse } from "next";
 import { parseBody, roomDb, siteUrl } from "../../../lib/room";
 import { signedIn } from "../../../lib/scrappyAuth";
+import { isEditor } from "../../../lib/scrappyEditor";
+import { inArea, placeOf, stateCode } from "../../../lib/scrappyPlace";
 
 const clean = (v: unknown, max = 300) => (typeof v === "string" ? v.trim().slice(0, max) || null : null);
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 // Address → coordinates via OpenStreetMap's Nominatim (free; asks for an identifying User-Agent).
-async function geocode(q: string): Promise<{ lat: number; lng: number } | null> {
+// State codes are spelled out ("MI" → "Michigan") and a hit outside that state is rejected.
+async function geocode(text: string): Promise<{ lat: number; lng: number } | null> {
   try {
+    const { q, state } = placeOf(text);
     const r = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us,ca&q=${encodeURIComponent(q)}`,
+      `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us,ca&addressdetails=1&q=${encodeURIComponent(q)}`,
       { headers: { "User-Agent": `scrappydave-office-map (${siteUrl()})` } }
     );
     if (!r.ok) return null;
     const [hit] = await r.json();
-    return hit ? { lat: parseFloat(hit.lat), lng: parseFloat(hit.lon) } : null;
+    if (!hit) return null;
+    const lat = parseFloat(hit.lat), lng = parseFloat(hit.lon);
+    if (state && hit.address?.state && hit.address.state.toLowerCase() !== state.toLowerCase()) return null;
+    if (!inArea(stateCode(text), lat, lng)) return null;
+    return { lat, lng };
   } catch {
     return null;
   }
@@ -72,7 +80,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (req.method === "PATCH") {
     if (!body.id) return res.status(400).json({ error: "id required" });
     const patch: Record<string, unknown> = {};
-    for (const k of ["name", "address", "phone", "contact"]) if (k in body) patch[k] = clean(body[k]);
+    // Office details (name, city, address, phone, contact) can only be changed from the editing device
+    const details = ["name", "city", "address", "phone", "contact"].filter((k) => k in body);
+    if (details.length && !(await isEditor(req))) return res.status(403).json({ error: "Only your editing device can change office details." });
+    for (const k of details) patch[k] = clean(body[k]);
     if ("notes" in body) patch.notes = clean(body.notes, 4000);
     if (num(body.latitude) !== null && num(body.longitude) !== null) {
       patch.latitude = body.latitude;
