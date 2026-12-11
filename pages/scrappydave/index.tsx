@@ -53,17 +53,43 @@ const totalG = (o: Office) => o.visits.reduce((t, v) => t + (v.grams || 0), 0);
 
 const PARKED = { lat: 43.6, lng: -84.6 }; // where the old server lookup left offices it couldn't find
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-async function lookup(q: string): Promise<{ lat: number; lng: number } | null> {
+async function lookup(q: string, details = false): Promise<{ lat: number; lng: number; state?: string } | null> {
   try {
     const r = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us,ca&q=${encodeURIComponent(q)}`
+      `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us,ca${details ? "&addressdetails=1" : ""}&q=${encodeURIComponent(q)}`
     );
     if (!r.ok) return null;
     const [hit] = await r.json();
-    return hit ? { lat: parseFloat(hit.lat), lng: parseFloat(hit.lon) } : null;
+    return hit ? { lat: parseFloat(hit.lat), lng: parseFloat(hit.lon), state: hit.address?.state } : null;
   } catch {
     return null;
   }
+}
+
+// "Canton, MI" → "Canton, Michigan". OpenStreetMap doesn't read state codes, so a bare
+// "Canton" was matching Canton, Mississippi (by Jackson). Spelling the state out, and
+// rejecting any hit that comes back in a different state or province, keeps pins home.
+const REGION_NAMES: Record<string, string> = {
+  AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut",
+  DE: "Delaware", DC: "District of Columbia", FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois",
+  IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland",
+  MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana",
+  NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico", NY: "New York",
+  NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania",
+  RI: "Rhode Island", SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah",
+  VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming",
+  ON: "Ontario", QC: "Quebec", BC: "British Columbia", AB: "Alberta", MB: "Manitoba", SK: "Saskatchewan",
+  NS: "Nova Scotia", NB: "New Brunswick", PE: "Prince Edward Island", NL: "Newfoundland and Labrador",
+};
+function placeOf(city: string): { q: string; state: string | null } {
+  const m = city.trim().match(/^(.*?),\s*([A-Za-z]{2})\.?$/);
+  const full = m ? REGION_NAMES[m[2].toUpperCase()] : undefined;
+  return full ? { q: `${m![1]}, ${full}`, state: full } : { q: city, state: null };
+}
+async function lookupIn(q: string, state: string | null) {
+  const hit = await lookup(q, !!state);
+  if (hit && state && hit.state && hit.state.toLowerCase() !== state.toLowerCase()) return null;
+  return hit;
 }
 
 // Distance in km between two points
@@ -75,7 +101,8 @@ function km(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
 }
 
 // Offices whose pin location has already been checked, remembered in this browser
-const CHECKED_KEY = "scrappy_pins_checked_v1";
+// (v2: re-check everything after the state-name fix, so Canton, MI pins come back from Mississippi)
+const CHECKED_KEY = "scrappy_pins_checked_v2";
 function readChecked(): Set<string> {
   try {
     return new Set(JSON.parse(localStorage.getItem(CHECKED_KEY) || "[]"));
@@ -187,7 +214,7 @@ export default function ScrappyDaveMap() {
     const checked = readChecked();
     const todo = offices.filter(needsPlacing);
     const toCheck = offices.filter(
-      (o) => !needsPlacing(o) && !o.approx && o.city && o.latitude != null && !checked.has(o.id)
+      (o) => !needsPlacing(o) && o.city && o.latitude != null && !checked.has(o.id)
     );
     if (!todo.length && !toCheck.length) return;
     placingRun.current = true;
@@ -196,8 +223,15 @@ export default function ScrappyDaveMap() {
       const centres = new Map<string, { lat: number; lng: number } | null>();
       const centreOf = async (city: string) => {
         if (!centres.has(city)) {
-          centres.set(city, await lookup(city));
+          const p = placeOf(city);
+          let c = await lookupIn(p.q, p.state);
           await wait(1100);
+          if (!c && p.state) {
+            // Some Michigan places are townships, not cities (Canton, Shelby, Clinton…)
+            c = await lookupIn(`${city.split(",")[0].trim()} Township, ${p.state}`, p.state);
+            await wait(1100);
+          }
+          centres.set(city, c);
         }
         return centres.get(city) ?? null;
       };
@@ -217,7 +251,8 @@ export default function ScrappyDaveMap() {
         if (stop) break;
         setLocating({ label: "Placing", n: left });
         const c = o.city ? await centreOf(o.city) : null;
-        let hit = o.city ? await lookup(`${o.name}, ${o.city}`) : null;
+        const p = o.city ? placeOf(o.city) : null;
+        let hit = p ? await lookupIn(`${o.name}, ${p.q}`, p.state) : null;
         await wait(1100);
         if (hit && c && km(hit, c) > 40) hit = null; // matched a same-named place elsewhere
         if (hit) await save(o.id, hit.lat, hit.lng, false);
