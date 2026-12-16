@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { getCurrentRelease } from "../lib/releases";
 import WelcomePopup from "../components/WelcomePopup";
 import ExploreMenu from "../components/ExploreMenu";
+import LiveBanner from "../components/LiveBanner";
 import MoodCheckIn from "../components/MoodCheckIn";
 import { trackRedditCustom } from "../lib/redditPixel";
 import { useLang } from "../components/i18n";
@@ -554,6 +555,7 @@ export default function Gallery() {
 
           <ExploreMenu />
           <MoodCheckIn />
+          <LiveBanner />
 
           {showPopup && (
             <WelcomePopup
