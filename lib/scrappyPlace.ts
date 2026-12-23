@@ -47,11 +47,17 @@ export function stateCode(city?: string | null, address?: string | null): string
   return null;
 }
 
+// "Mason, Michigan" finds Mason County (Ludington) instead of the town near Lansing
+const TOWN_COUNTY: Record<string, string> = { "mason, mi": "Ingham County" };
+
 // "Canton, MI" → { q: "Canton, Michigan", state: "Michigan" }
 export function placeOf(text: string): { q: string; state: string | null } {
   const code = stateCode(text);
   if (!code) return { q: text, state: null };
   const full = REGION_NAMES[code];
+  // Towns that share a name with a county need the county spelled out
+  const county = TOWN_COUNTY[text.replace(/\./g, "").trim().toLowerCase()];
+  if (county) return { q: `${text.split(",")[0].trim()}, ${county}, ${full}`, state: full };
   const q = text.replace(new RegExp(`,\\s*${code}\\.?(?=\\s|,|$)`, "i"), `, ${full}`);
   return { q, state: full };
 }
