@@ -120,7 +120,11 @@ export default function Story() {
 
                 <div className="mission-copy">
                   <ul className="updates-list">
-                    <li>Rolling out new music every two weeks</li>
+                    <li>
+                      <a className="inline-link" href="/newrelease">
+                        Rolling out new music every two weeks
+                      </a>
+                    </li>
                     <li>
                       Stucchi &amp; The Shepherd are cooking up &ldquo;Home Is
                       The Way&rdquo;

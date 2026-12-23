@@ -7,12 +7,26 @@
 //   automatically at midnight Eastern on its release date.
 // - The "Release rollout" section on the updates page (/story) is built
 //   from this same list.
+// - /newrelease is a link page for that same newest song. Add its Spotify, Apple
+//   Music and YouTube addresses under `links` once it's out.
 // - New songs live in the Supabase "tracks" bucket. Upload each file named
 //   exactly like its `file` value below (spaces and capitals matter).
 //   It's fine to upload early: nothing plays before its date.
 
+// Streaming links and artwork for one song, shown on /newrelease
+export type Links = { spotify?: string; apple?: string; youtube?: string };
+
+// Where /newrelease sends people for a platform the newest song has no link for yet
+export const ARTIST_LINKS: Required<Links> = {
+  spotify: "https://open.spotify.com/artist/1farxYUoZYKb4pzsSA1Si1",
+  apple: "https://music.apple.com/us/artist/davis-caruso/1669967306",
+  youtube: "https://www.youtube.com/@dav_wav",
+};
+
 export type Release = {
   title: string;
+  links: Links;
+  cover?: string;
   audioUrl: string;
   releaseDate: string; // YYYY-MM-DD
 };
@@ -25,6 +39,11 @@ export type ProjectTrack = {
   file?: string;
   // Shown instead of a date when there's no releaseDate.
   note?: string;
+  // Direct links to this song. Add them when it comes out; until then
+  // /newrelease uses your artist pages.
+  links?: Links;
+  // Cover art image address for /newrelease (optional).
+  cover?: string;
 };
 
 export type Project = {
@@ -90,6 +109,12 @@ export const PROJECTS: Project[] = [
         title: "It's All Aroundja",
         releaseDate: "2026-12-23",
         file: "tracks/Its All Aroundja.mp3",
+        links: {
+          spotify: "https://open.spotify.com/track/0Gxeye7i12yEg3Oyputt8J",
+          apple: "https://music.apple.com/us/album/its-all-aroundja/6833101670?i=6833101672",
+          youtube: "https://youtu.be/l2v0kZ84U8g",
+        },
+        cover: "https://i.scdn.co/image/ab67616d0000b273ca1dccb27c148fc4e34ecb0a",
       },
       {
         title: "Peonies",
@@ -133,6 +158,8 @@ export const RELEASES: Release[] = PROJECTS.flatMap((p) => p.tracks)
   .filter((t) => t.releaseDate && t.file)
   .map((t) => ({
     title: t.title,
+    links: t.links ?? {},
+    cover: t.cover,
     audioUrl: storageUrl(t.file as string),
     releaseDate: t.releaseDate as string,
   }))
