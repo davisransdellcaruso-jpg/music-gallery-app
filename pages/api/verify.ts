@@ -87,14 +87,15 @@ function page(lang: Lang, title: string, body: string, head = "") {
 <title>${title}</title>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,600;1,600&display=swap" rel="stylesheet" />
 <style>
+  @font-face{font-family:"Davis Hand Text";src:url(/fonts/DavisHandText.woff2) format("woff2");font-display:swap;size-adjust:132%}
   body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;
-       background:linear-gradient(180deg,#fbf5f0,#f3d7d3);font-family:"Fraunces",Georgia,serif;color:#715a99;text-align:center}
+       background:linear-gradient(180deg,#fbf5f0,#f3d7d3);font-family:"Davis Hand Text","Fraunces",Georgia,serif;font-synthesis:none;color:#715a99;text-align:center}
   .card{max-width:440px;width:100%;padding:40px 32px;border:1px solid rgba(212,173,86,.65);background:rgba(251,245,240,.8)}
   h1{font-style:italic;font-size:1.7rem;margin:0 0 12px}
   p{line-height:1.6;margin:0 0 24px}
   .song{font-style:italic;font-size:1.25rem;margin:0 0 24px}
   a.btn{display:block;padding:16px;border:1px solid #9680b8;background:linear-gradient(135deg,#a08bc0,#8068a7);
-        color:#fffaf7;text-decoration:none;letter-spacing:.15em;font-size:.95rem;font-weight:600}
+        color:#fffaf7;text-decoration:none;letter-spacing:.02em;font-size:.95rem;font-weight:600}
   a.home{color:#9680b8;font-size:.85rem}
 </style>${head}</head>
 <body><div class="card">${body}</div></body></html>`;

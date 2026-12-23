@@ -1,3 +1,4 @@
+import Signature from "@/components/Signature";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { getCurrentRelease } from "../lib/releases";
@@ -491,6 +492,8 @@ export default function Gallery() {
                   <span className="star">✦</span>
                   <span className="ornament-line" />
                 </div>
+
+                <Signature width="min(320px, 68vw)" margin="0 auto 2.4rem" />
 
                 <div className="bottom-row">
                   <div className="now-playing">

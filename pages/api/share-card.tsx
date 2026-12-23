@@ -85,8 +85,17 @@ export default async function handler(req: NextRequest) {
     month: "long",
     year: "numeric",
   });
-  const fonts = await loadFonts();
-  const serif = fonts ? "Fraunces" : "serif";
+  // Davis's handwriting, with Fraunces behind it for letters he hasn't drawn
+  const fraunces = (await loadFonts()) ?? [];
+  const hand = await fetch(new URL("/fonts/DavisHandCard.ttf", req.url))
+    .then((f) => (f.ok ? f.arrayBuffer() : null))
+    .catch(() => null);
+  const all = [
+    ...(hand ? [{ name: "Davis Hand", data: hand, weight: 400 as const, style: "normal" as const }] : []),
+    ...fraunces,
+  ];
+  const fonts = all.length ? all : undefined;
+  const serif = hand ? "Davis Hand, Fraunces" : fonts ? "Fraunces" : "serif";
 
   // Little caterpillars and butterflies scattered around the edges
   const critters: [string, number, number, number][] = [

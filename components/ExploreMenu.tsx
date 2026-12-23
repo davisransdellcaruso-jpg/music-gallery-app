@@ -7,6 +7,7 @@
 //                                 ...then render <ExploreMenu /> anywhere in the page.
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import Signature from "./Signature";
 import { supabase } from "../lib/supabase";
 import { useLang } from "./i18n";
 import { trackRedditCustom } from "../lib/redditPixel";
@@ -289,6 +290,8 @@ export default function ExploreMenu() {
                   {p}
                 </p>
               ))}
+
+              <Signature width="190px" margin="16px auto 0" />
 
               {/* Portrait underneath the bio (public/images/about.jpg) */}
               <div

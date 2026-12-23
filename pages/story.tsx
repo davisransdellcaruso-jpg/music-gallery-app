@@ -1,3 +1,4 @@
+import Signature from "@/components/Signature";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { getCurrentRelease } from "../lib/releases";
@@ -147,6 +148,8 @@ export default function Story() {
                     In the meantime we're building online spaces that foster more community and provide a sense of belonging... thanks for being here :)
                   </p>
 
+                  <Signature width="min(300px, 70vw)" />
+
                   <p className="contact-line">
                     <a
                       className="contact-link"
@@ -170,19 +173,6 @@ export default function Story() {
                 <p className="eyebrow">UPCOMING</p>
 
                 <h2 className="hand">shows</h2>
-
-                <article className="show">
-                  <div className="date">
-                    <span className="month">NOV</span>
-                    <span className="day">19</span>
-                  </div>
-
-                  <div className="show-info">
-                    <h3 className="hand">El Limon</h3>
-                    <p className="city">Ann Arbor</p>
-                    <p className="time">THU · 6–8 PM · WITH FRESH BERRIES</p>
-                  </div>
-                </article>
 
                 <article className="show">
                   <div className="date">
@@ -802,7 +792,7 @@ export default function Story() {
 
               font-family: "Fraunces", Georgia, serif;
 
-              font-size: 4rem;
+              font-size: 2.4rem;
               font-weight: 500;
 
               line-height: 1;
@@ -1018,7 +1008,7 @@ export default function Story() {
               }
 
               .day {
-                font-size: 3.2rem;
+                font-size: 1.7rem;
               }
 
               .show-info h3 {

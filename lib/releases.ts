@@ -87,7 +87,7 @@ export const PROJECTS: Project[] = [
       },
       { title: "Smitten", note: "on Amore" },
       {
-        title: "Its All Aroundja",
+        title: "It's All Aroundja",
         releaseDate: "2026-12-23",
         file: "tracks/Its All Aroundja.mp3",
       },
