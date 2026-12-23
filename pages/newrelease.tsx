@@ -1,16 +1,17 @@
 // daviscaruso.com/newrelease: listen links for whichever song came out most recently.
 // The song changes by itself on each release date (Detroit time). Its links and cover
 // come from lib/releases.ts; a platform without a link yet goes to the artist page.
-// Taps show in Vercel Analytics as the "New Release Link" event.
+// Taps are counted on /newrelease-stats (and in Vercel Analytics as "New Release Link").
 import type { GetServerSideProps } from "next";
 import Head from "next/head";
 import Link from "next/link";
 import { track } from "@vercel/analytics";
 import { ARTIST_LINKS, getCurrentRelease } from "../lib/releases";
+import { isNoTrack } from "../lib/noTrack";
 import { useLang, type Lang } from "../components/i18n";
 
 type Stream = { id: string; label: string; url: string };
-type Props = { title: string; cover: string | null; streams: Stream[] };
+type Props = { title: string; release: string; cover: string | null; streams: Stream[] };
 
 const COPY: Record<Lang, { listen: string; note: string; gallery: string }> = {
   en: { listen: "Listen on", note: "My newest song · out now", gallery: "Explore the gallery →" },
@@ -18,11 +19,12 @@ const COPY: Record<Lang, { listen: string; note: string; gallery: string }> = {
 };
 
 export const getServerSideProps: GetServerSideProps<Props> = async ({ res }) => {
-  const { title, cover, links } = getCurrentRelease();
+  const { title, releaseDate, cover, links } = getCurrentRelease();
   res.setHeader("Cache-Control", "s-maxage=300, stale-while-revalidate=600");
   return {
     props: {
       title,
+      release: releaseDate,
       cover: cover ?? null,
       streams: [
         { id: "spotify", label: "Spotify", url: links.spotify ?? ARTIST_LINKS.spotify },
@@ -33,7 +35,17 @@ export const getServerSideProps: GetServerSideProps<Props> = async ({ res }) => 
   };
 };
 
-export default function NewRelease({ title, cover, streams }: Props) {
+// Sent in the background so the button still opens the Spotify, Apple Music or YouTube app directly
+function countTap(release: string, platform: string) {
+  if (isNoTrack()) return;
+  try {
+    const body = new Blob([JSON.stringify({ release, platform })], { type: "application/json" });
+    if (navigator.sendBeacon?.("/api/release-click", body)) return;
+    fetch("/api/release-click", { method: "POST", body, keepalive: true }).catch(() => {});
+  } catch {}
+}
+
+export default function NewRelease({ title, release, cover, streams }: Props) {
   const { lang, setLang } = useLang();
   const c = COPY[lang];
   return (
@@ -77,7 +89,10 @@ export default function NewRelease({ title, cover, streams }: Props) {
               className={`stream ${s.id}`}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={() => track("New Release Link", { platform: s.id, song: title })}
+              onClick={() => {
+                countTap(release, s.id);
+                track("New Release Link", { platform: s.id, song: title });
+              }}
             >
               {c.listen} {s.label}
             </a>

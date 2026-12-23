@@ -616,6 +616,7 @@ export default function AdStats({ statsKey, month, months, platform, platformCou
         <footer className="extra">
           <a href={`/signup-stats?key=${encodeURIComponent(statsKey)}`}>Email signups →</a>
           <a href={`/playlist-stats?key=${encodeURIComponent(statsKey)}`}>Playlist taps →</a>
+          <a href={`/newrelease-stats?key=${encodeURIComponent(statsKey)}`}>New release clicks →</a>
         </footer>
       </main>
 

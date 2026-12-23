@@ -11,7 +11,7 @@ import { isNoTrack } from "@/lib/noTrack";
 
 // Every page is in Davis's handwriting except his private stats pages and
 // Scrappy Dave, which is a separate business. (Fonts are in styles/globals.css.)
-const PLAIN_PAGES = ["/scrappydave", "/ad-stats", "/playlist-stats", "/signup-stats", "/studio"];
+const PLAIN_PAGES = ["/scrappydave", "/ad-stats", "/playlist-stats", "/signup-stats", "/newrelease-stats", "/studio"];
 
 // Letters visitors type into boxes stay in a plain font so emails are easy to check.
 const HANDWRITING = `
