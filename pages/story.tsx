@@ -114,7 +114,7 @@ export default function Story() {
                 </div>
 
                 <header className="mission-header">
-                  <h1>Current updates...</h1>
+                  <h1 className="hand">Current updates...</h1>
                 </header>
 
                 <div className="mission-copy">
@@ -169,7 +169,7 @@ export default function Story() {
               <div className="shows-inner">
                 <p className="eyebrow">UPCOMING</p>
 
-                <h2>shows</h2>
+                <h2 className="hand">shows</h2>
 
                 <article className="show">
                   <div className="date">
@@ -178,7 +178,7 @@ export default function Story() {
                   </div>
 
                   <div className="show-info">
-                    <h3>El Limon</h3>
+                    <h3 className="hand">El Limon</h3>
                     <p className="city">Ann Arbor</p>
                     <p className="time">THU · 6–8 PM · WITH FRESH BERRIES</p>
                   </div>
@@ -191,7 +191,7 @@ export default function Story() {
                   </div>
 
                   <div className="show-info">
-                    <h3>The Ark</h3>
+                    <h3 className="hand">The Ark</h3>
                     <p className="city">
                       The Folk Fest Cover Sessions, with local songwriters
                     </p>
@@ -206,7 +206,7 @@ export default function Story() {
                   </div>
 
                   <div className="show-info">
-                    <h3>Northstar Lounge</h3>
+                    <h3 className="hand">Northstar Lounge</h3>
                     <p className="city">Kerrytown, Ann Arbor</p>
                     <p className="time">SAT · 6:30 PM · 2027</p>
                   </div>
@@ -219,7 +219,7 @@ export default function Story() {
                   </div>
 
                   <div className="show-info">
-                    <h3>The Ark</h3>
+                    <h3 className="hand">The Ark</h3>
                     <p className="city">Ann Arbor</p>
                     <p className="time">2027</p>
                   </div>
@@ -232,7 +232,7 @@ export default function Story() {
                   </div>
 
                   <div className="show-info">
-                    <h3>Sweetwaters</h3>
+                    <h3 className="hand">Sweetwaters</h3>
                     <p className="city">Kerrytown, Ann Arbor</p>
                     <p className="time">7:00 PM · WITH FRESH BERRIES</p>
                   </div>

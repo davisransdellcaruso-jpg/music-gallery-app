@@ -131,6 +131,7 @@ export default function FlyerPage({ flyer }: { flyer: Flyer }) {
             ✦
           </div>
           <h1
+            className="hand"
             style={{
               fontSize: "clamp(1.8rem, 6vw, 2.5rem)",
               fontStyle: "italic",

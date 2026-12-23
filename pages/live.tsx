@@ -102,11 +102,11 @@ export default function Live() {
         <header>
           <p className="name">DAVIS CARUSO</p>
           {live?.is_live ? (
-            <h1 className="status on">
+            <h1 className="status on hand">
               <span className="dot" aria-hidden="true" /> {t.liveNow}
             </h1>
           ) : (
-            <h1 className="status">{live ? t.offAir : "…"}</h1>
+            <h1 className="status hand">{live ? t.offAir : "…"}</h1>
           )}
           {live?.is_live && live.title && <p className="title">{live.title}</p>}
         </header>

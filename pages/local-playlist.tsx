@@ -90,7 +90,7 @@ export default function LocalPlaylist() {
           </div>
 
           <p className="eyebrow">{t.eyebrow}</p>
-          <h1>{t.title}</h1>
+          <h1 className="hand">{t.title}</h1>
           <p className="blurb">{t.blurb}</p>
 
           <p className="choose">{t.choose}</p>

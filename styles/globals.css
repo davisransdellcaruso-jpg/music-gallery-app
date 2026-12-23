@@ -10,3 +10,23 @@ body {
 button {
   transition: background 0.3s;
 }
+
+/* Davis's own handwriting (public/fonts/DavisHand.woff2).
+   Add className="hand" to any title or heading to use it. */
+@font-face {
+  font-family: "Davis Hand";
+  src: url("/fonts/DavisHand.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 118%;
+}
+
+.hand {
+  font-family: "Davis Hand", "Fraunces", Georgia, serif !important;
+  font-weight: 400 !important;
+  font-style: normal !important;
+  letter-spacing: 0 !important;
+  line-height: 1.15 !important;
+  -webkit-text-stroke: 0.012em currentColor;
+}

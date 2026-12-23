@@ -301,7 +301,7 @@ export default function WelcomePopup({
           {status !== "done" ? (
             <>
               <p className="welcome-kicker">{c.kicker}</p>
-              <h2 id="welcome-title">
+              <h2 id="welcome-title" className="hand">
                 {songName ? c.titleSong(songName) : c.title}
               </h2>
               <p className="welcome-copy">{c.copy}</p>
@@ -328,7 +328,7 @@ export default function WelcomePopup({
             </>
           ) : (
             <>
-              <h2 id="welcome-title">{c.doneTitle}</h2>
+              <h2 id="welcome-title" className="hand">{c.doneTitle}</h2>
               <p className="welcome-copy">
                 {c.doneBefore}
                 <strong>{email}</strong>

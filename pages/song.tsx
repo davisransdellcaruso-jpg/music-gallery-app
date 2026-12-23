@@ -89,7 +89,7 @@ export default function SongPage() {
           <button type="button" onClick={togglePlay} className="play">
             <span aria-hidden="true">{playing ? "❚❚" : "▶"}</span>
             <span className="sr">{playing ? c.pause : c.play}</span>
-            <span className="track">{release.title}</span>
+            <span className="track hand">{release.title}</span>
           </button>
           <audio
             ref={audioRef}

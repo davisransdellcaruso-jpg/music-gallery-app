@@ -498,8 +498,8 @@ export default function Gallery() {
 
                     <div className="track-copy">
                       <span className="track-label">NOW PLAYING</span>
-                      <span className="track-title">
-                        {release.title.toUpperCase()}
+                      <span className="track-title hand">
+                        {release.title}
                       </span>
                     </div>
                   </div>
@@ -956,10 +956,7 @@ export default function Gallery() {
               color: var(--lavender-dark);
 
               font-family: "Fraunces", Georgia, serif;
-              font-size: 0.92rem;
-              font-weight: 600;
-
-              letter-spacing: 0.1em;
+              font-size: 1.45rem;
             }
 
             .sound-button {

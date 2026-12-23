@@ -72,12 +72,12 @@ export default function Amore({ streams, tracks }: Props) {
         <img className="cover" src="/images/amore.jpg" alt="Amore EP cover" width={320} height={320} />
 
         <p className="name">DAVIS CARUSO</p>
-        <h1>Amore</h1>
+        <h1 className="hand">Amore</h1>
         <p className="note">{c.note}</p>
 
         <ol className="tracks">
           {tracks.map((t) => (
-            <li key={t}>{t}</li>
+            <li key={t} className="hand">{t}</li>
           ))}
         </ol>
 
@@ -178,8 +178,7 @@ export default function Amore({ streams, tracks }: Props) {
           margin: 0.4rem 0 0.6rem;
           padding: 0;
           list-style-position: inside;
-          font-size: 0.95rem;
-          line-height: 1.7;
+          font-size: 1.35rem;
         }
         .buttons {
           width: 100%;

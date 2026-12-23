@@ -1,5 +1,6 @@
 // pages/_app.js
 import "../styles/globals.css";
+import Head from "next/head";
 import { CartProvider } from "@/lib/cartContext";
 import { Analytics } from "@vercel/analytics/react";
 import ListenerPing from "@/components/ListenerPing";
@@ -18,6 +19,10 @@ export default function App({ Component, pageProps }) {
 
   return (
     <CartProvider>
+      {/* Load the handwriting font early so titles don't flash in another font */}
+      <Head>
+        <link rel="preload" href="/fonts/DavisHand.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+      </Head>
       <ListenerPing />
       <Component {...pageProps} />
       {/* Your own devices (?notrack=1) aren't counted */}

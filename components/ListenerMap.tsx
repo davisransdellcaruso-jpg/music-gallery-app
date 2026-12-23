@@ -290,6 +290,7 @@ export default function ListenerMap({ flow = false, nextHref = "/story" }: Props
 
       {!isMobile && (
       <h1
+        className="hand"
         style={{
           position: "absolute",
           top: "1.5rem",
@@ -621,6 +622,7 @@ export default function ListenerMap({ flow = false, nextHref = "/story" }: Props
           ) : (
             <>
               <h1
+                className="hand"
                 style={{
                   position: "absolute",
                   top: 12,

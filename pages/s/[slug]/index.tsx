@@ -245,7 +245,7 @@ export default function AdLanding({
 
         {streams.length > 0 && (
           <section className="streams">
-            <h2>{epName ? c.listenEp(epName) : c.listenAll}</h2>
+            <h2 className="hand">{epName ? c.listenEp(epName) : c.listenAll}</h2>
             <p className="ep-note">{c.epNote}</p>
             <div className="stream-buttons">
               {streams.map((p) => (

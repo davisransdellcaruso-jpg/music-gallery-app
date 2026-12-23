@@ -291,7 +291,7 @@ function AlbumPage() {
         />
 
         <div className="lock-wrap">
-          <h1 className="page-title">{album.title}</h1>
+          <h1 className="page-title hand">{album.title}</h1>
 
           {requiredAmount !== null ? (
             <p className="lock-text">
@@ -365,7 +365,7 @@ function AlbumPage() {
 
       {/* Title */}
       <div className="title-block">
-        <h1 className="page-title">
+        <h1 className="page-title hand">
           {album.title} <span className="year">({album.year})</span>
         </h1>
 
@@ -411,7 +411,7 @@ function AlbumPage() {
             >
               <span className="track-left">
                 <span className="track-num">{t.track_number}.</span>
-                <span className="track-title">{t.title}</span>
+                <span className="track-title hand">{t.title}</span>
               </span>
 
               {!isAvailable && <span className="track-right">Unavailable</span>}

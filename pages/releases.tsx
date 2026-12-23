@@ -129,7 +129,7 @@ export default function Releases() {
               <div className="shows-inner">
                 <p className="eyebrow">RELEASE</p>
 
-                <h2>rollout</h2>
+                <h2 className="hand">rollout</h2>
 
                 <p className="rollout-intro">
                   A new song every other Wednesday
@@ -141,7 +141,7 @@ export default function Releases() {
                   return (
                     <article className="project" key={project.name}>
                       <header className="project-head">
-                        <h3>{project.name}</h3>
+                        <h3 className="hand">{project.name}</h3>
                         <p className="project-meta">
                           {fullOut
                             ? `FULL ${project.kind.toUpperCase()} OUT NOW`
@@ -175,7 +175,7 @@ export default function Releases() {
                                 {String(i + 1).padStart(2, "0")}
                               </span>
 
-                              <span className="track-title">
+                              <span className="track-title hand">
                                 {track.title}
                               </span>
 
@@ -204,7 +204,7 @@ export default function Releases() {
 
                 <div className="now-playing">
                   <span className="now-label">NOW PLAYING</span>
-                  <span className="track">{release.title.toUpperCase()}</span>
+                  <span className="track hand">{release.title}</span>
                 </div>
 
                 <button
@@ -612,7 +612,7 @@ export default function Releases() {
             }
 
             .track-row.soon .track-title {
-              opacity: 0.62;
+              opacity: 0.8;
             }
 
             .track-row.out .track-when {
@@ -868,10 +868,7 @@ export default function Releases() {
 
               font-family: "Fraunces", Georgia, serif;
 
-              font-size: 0.78rem;
-              font-weight: 600;
-
-              letter-spacing: 0.12em;
+              font-size: 1.25rem;
             }
 
             .sound-button {

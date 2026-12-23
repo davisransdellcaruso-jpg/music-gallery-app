@@ -231,7 +231,7 @@ export default function Room() {
             </span>
           </div>
 
-          <h1 style={{ fontWeight: 400, fontSize: 36, letterSpacing: "0.02em", margin: "0 0 8px", color: C.gold }}>{t.title}</h1>
+          <h1 className="hand" style={{ fontWeight: 400, fontSize: 36, letterSpacing: "0.02em", margin: "0 0 8px", color: C.gold }}>{t.title}</h1>
           <p style={{ margin: "0 0 36px", color: C.dim, lineHeight: 1.6 }}>{t.sub}</p>
 
           {status === "loading" && <p style={{ color: C.dim }}>…</p>}
@@ -273,7 +273,7 @@ export default function Room() {
                         style={{ width: "100%", display: "flex", gap: 16, alignItems: "baseline", textAlign: "left", background: active ? C.panel : "none", border: 0, padding: "16px 12px", font: "inherit", color: active ? C.gold : C.text, cursor: "pointer" }}>
                         <span style={{ width: 24, color: C.dim, fontVariantNumeric: "tabular-nums" }}>{active ? "♪" : i + 1}</span>
                         <span style={{ flex: 1 }}>
-                          <span style={{ fontSize: 18 }}>{tr.title}</span>
+                          <span className="hand" style={{ fontSize: 22 }}>{tr.title}</span>
                         </span>
                       </button>
                     </li>
@@ -291,7 +291,7 @@ export default function Room() {
         <div style={{ position: "fixed", left: 0, right: 0, bottom: 0, background: C.panel, borderTop: `1px solid ${C.line}`, padding: "12px 16px", display: now ? "block" : "none" }}>
           <div style={{ maxWidth: 560, margin: "0 auto" }}>
             <div style={{ fontSize: 12, color: C.dim, letterSpacing: "0.08em", textTransform: "uppercase" }}>{t.nowPlaying}</div>
-            <div style={{ color: C.gold, margin: "2px 0 8px" }}>{now?.title}</div>
+            <div className="hand" style={{ color: C.gold, margin: "2px 0 8px", fontSize: 20 }}>{now?.title}</div>
             <audio ref={audioRef} controls preload="none" controlsList="nodownload" style={{ width: "100%" }} />
           </div>
         </div>
