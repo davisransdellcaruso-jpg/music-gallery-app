@@ -1,11 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Head from "next/head";
+import { track as trackEvent } from "@vercel/analytics";
 import {
   PROJECTS,
+  RELEASES,
   getCurrentRelease,
   todayInDetroit,
 } from "../lib/releases";
+
+const PLATFORMS = [
+  { id: "spotify", label: "Spotify" },
+  { id: "apple", label: "Apple Music" },
+  { id: "youtube", label: "YouTube" },
+] as const;
 
 const MONTHS = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
 
@@ -105,6 +113,14 @@ export default function Releases() {
     setIsMuted(nextMuted);
   };
 
+  // Quiet this page's music so it doesn't play over the song they're opening
+  const muteForStreaming = () => {
+    const audio = audioRef.current;
+
+    if (audio) audio.muted = true;
+    setIsMuted(true);
+  };
+
   if (!mounted) return null;
 
   return (
@@ -166,6 +182,14 @@ export default function Releases() {
                                 ? "soon"
                                 : "note";
 
+                          // Matched by title so a song listed on two projects
+                          // (Smitten) gets its links in both places.
+                          const links = RELEASES.find(
+                            (r) =>
+                              r.title === track.title && r.releaseDate <= today,
+                          )?.links;
+                          const streams = PLATFORMS.filter((p) => links?.[p.id]);
+
                           return (
                             <li
                               key={`${project.name}-${i}`}
@@ -186,6 +210,31 @@ export default function Releases() {
                                   shortDate(track.releaseDate as string)}
                                 {status === "note" && track.note}
                               </span>
+
+                              {streams.length > 0 && (
+                                <span className="track-links">
+                                  {streams.map((p) => (
+                                    <a
+                                      key={p.id}
+                                      href={links?.[p.id]}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      aria-label={`Listen to ${track.title} on ${p.label}`}
+                                      onClick={(e) => {
+                                        // Keeps the tap from starting the page's music
+                                        e.stopPropagation();
+                                        muteForStreaming();
+                                        trackEvent("Rollout Link", {
+                                          platform: p.id,
+                                          song: track.title,
+                                        });
+                                      }}
+                                    >
+                                      {p.label}
+                                    </a>
+                                  ))}
+                                </span>
+                              )}
                             </li>
                           );
                         })}
@@ -609,6 +658,35 @@ export default function Releases() {
               letter-spacing: 0.16em;
 
               white-space: nowrap;
+            }
+
+            .track-links {
+              grid-column: 2 / -1;
+
+              display: flex;
+              flex-wrap: wrap;
+
+              gap: 0 1.4rem;
+
+              margin-top: -0.7rem;
+            }
+
+            .track-links a {
+              padding: 0.5rem 0;
+
+              color: var(--pink);
+
+              font-size: 0.95rem;
+
+              text-decoration: underline;
+              text-decoration-color: rgba(196, 94, 34, 0.45);
+              text-underline-offset: 0.25em;
+
+              transition: color 0.2s ease;
+            }
+
+            .track-links a:hover {
+              color: var(--lavender-dark);
             }
 
             .track-row.soon .track-title {

@@ -7,6 +7,8 @@
 //   automatically at midnight Eastern on its release date.
 // - The "Release rollout" section on the updates page (/story) is built
 //   from this same list.
+// - The release rollout page (/releases) shows these same `links` under each
+//   song once its release date arrives.
 // - /newrelease is a link page for that same newest song. Add its Spotify, Apple
 //   Music and YouTube addresses under `links` once it's out.
 // - New songs live in the Supabase "tracks" bucket. Upload each file named
@@ -40,7 +42,7 @@ export type ProjectTrack = {
   // Shown instead of a date when there's no releaseDate.
   note?: string;
   // Direct links to this song. Add them when it comes out; until then
-  // /newrelease uses your artist pages.
+  // /newrelease uses your artist pages and /releases shows no links.
   links?: Links;
   // Cover art image address for /newrelease (optional).
   cover?: string;
@@ -66,26 +68,51 @@ export const PROJECTS: Project[] = [
         title: "Peace Of Mind",
         releaseDate: "2026-09-16",
         file: "Login page video/Peace Of Mind.wav",
+        links: {
+          spotify: "https://open.spotify.com/track/02DmLPuPMLZeIzApmy5RdU",
+          apple: "https://music.apple.com/us/album/peace-of-mind/6803550672?i=6803550675",
+          youtube: "https://youtu.be/fqRhISXhTLQ",
+        },
       },
       {
         title: "Change My Plans",
         releaseDate: "2026-09-30",
         file: "tracks/Change My Plans.mp3",
+        links: {
+          spotify: "https://open.spotify.com/track/5WlbHlR3vdb7ML0RMtyaFp",
+          apple: "https://music.apple.com/us/album/change-my-plans/6825055199?i=6825055201",
+          youtube: "https://youtu.be/8vxAZqVRyW4",
+        },
       },
       {
         title: "Whoever You Wanna Be",
         releaseDate: "2026-10-14",
         file: "tracks/Whoever You Wanna Be.mp3",
+        links: {
+          spotify: "https://open.spotify.com/track/4rvGNZRCeLRQ53rajKc8Yi",
+          apple: "https://music.apple.com/us/album/whoever-you-wanna-be/6804028333?i=6804028334",
+          youtube: "https://youtu.be/c6Z-ERIdpng",
+        },
       },
       {
         title: "Denim Blues",
         releaseDate: "2026-10-28",
         file: "tracks/Denim Blues mp3.mp3",
+        links: {
+          spotify: "https://open.spotify.com/track/5yjXZvipVEWgZLEEKUFQOs",
+          apple: "https://music.apple.com/us/album/denim-blues/6811044250?i=6811044251",
+          youtube: "https://youtu.be/9aC0EOliSLY",
+        },
       },
       {
         title: "Smitten",
         releaseDate: "2026-11-11",
         file: "tracks/Smitten.mp3",
+        links: {
+          spotify: "https://open.spotify.com/track/4mINUQcEK9FjDEqv3xyZaG",
+          apple: "https://music.apple.com/us/album/smitten/6813663960?i=6813663963",
+          youtube: "https://youtu.be/zy41uniuJRw",
+        },
       },
     ],
   },
@@ -98,11 +125,21 @@ export const PROJECTS: Project[] = [
         title: "Hummingbirds",
         releaseDate: "2026-11-25",
         file: "tracks/Hummingbirds.mp3",
+        links: {
+          spotify: "https://open.spotify.com/track/71acnmzrASdbVAxjcp4Ad6",
+          apple: "https://music.apple.com/us/album/hummingbirds/6825855305?i=6825855306",
+          youtube: "https://youtu.be/9ZcDu1ephm8",
+        },
       },
       {
         title: "Reborn",
         releaseDate: "2026-12-09",
         file: "tracks/Reborn.mp3",
+        links: {
+          spotify: "https://open.spotify.com/track/3zYXVlwk64k2hRhoOMvdaX",
+          apple: "https://music.apple.com/us/album/reborn/6833101393?i=6833101394",
+          youtube: "https://youtu.be/TQYIu8NUaes",
+        },
       },
       { title: "Smitten", note: "on Amore" },
       {
