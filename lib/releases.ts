@@ -22,7 +22,7 @@ export type Links = { spotify?: string; apple?: string; youtube?: string };
 export const ARTIST_LINKS: Required<Links> = {
   spotify: "https://open.spotify.com/artist/1farxYUoZYKb4pzsSA1Si1",
   apple: "https://music.apple.com/us/artist/davis-caruso/1669967306",
-  youtube: "https://www.youtube.com/@dav_wav",
+  youtube: "https://www.youtube.com/@daviscaruso",
 };
 
 export type Release = {

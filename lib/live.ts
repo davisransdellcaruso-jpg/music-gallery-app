@@ -15,7 +15,7 @@ export type LiveState = {
 export const LIVE_LINKS = {
   tiktok: "https://www.tiktok.com/@daviscaruso_/live",
   instagram: "https://www.instagram.com/daviscaruso_/live/",
-  youtube: "https://www.youtube.com/@dav_wav/live",
+  youtube: "https://www.youtube.com/@daviscaruso/live",
   substack: "https://substack.com/@daviscaruso",
 };
 

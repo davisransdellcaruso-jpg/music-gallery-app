@@ -301,7 +301,7 @@ export default function Gallery() {
                   </a>
 
                   <a
-                    href="https://www.youtube.com/@dav_wav"
+                    href="https://www.youtube.com/@daviscaruso"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="social-link"
