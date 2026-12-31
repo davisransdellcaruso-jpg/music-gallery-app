@@ -159,29 +159,29 @@ export const PROJECTS: Project[] = [
         file: "tracks/Peonies.mp3",
       },
       {
-        title: "Is It Alright?",
-        releaseDate: "2027-01-20",
-        file: "tracks/Is It Alright.mp3",
-      },
-      {
         title: "My Nature",
-        releaseDate: "2027-02-03",
+        releaseDate: "2027-01-20",
         file: "tracks/My Nature.mp3",
       },
       {
         title: "Memories",
-        releaseDate: "2027-02-17",
+        releaseDate: "2027-02-03",
         file: "tracks/Memories.mp3",
       },
       {
         title: "Running Out Of Time",
-        releaseDate: "2027-03-03",
+        releaseDate: "2027-02-17",
         file: "tracks/Running Out Of Time.mp3",
       },
       {
         title: "Story",
-        releaseDate: "2027-03-17",
+        releaseDate: "2027-03-03",
         file: "tracks/Story.mp3",
+      },
+      {
+        title: "The Fool",
+        releaseDate: "2027-03-17",
+        file: "tracks/Is It Alright.mp3",
       },
     ],
   },
