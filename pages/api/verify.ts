@@ -4,6 +4,7 @@ import { supabaseAdmin } from "../../lib/supabaseAdmin";
 import { SONG_BUCKET, SONGS, songTitle } from "../../lib/songs";
 import { recordSignupEvent } from "../../lib/signupEventsServer";
 import { isNoTrackRequest } from "../../lib/noTrack";
+import { syncConfirmed } from "../../lib/resendList";
 
 const TOKEN_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 const DOWNLOAD_LINK_SECONDS = 60 * 60; // each download link works for 1 hour
@@ -168,6 +169,14 @@ export default async function handler(
       page: "/api/verify",
     });
   }
+
+  // Add them to Resend, where the album / merch / event emails go out from.
+  // It never holds up the song for long: if Resend is slow or down, they show as
+  // "Waiting to sync" on /mailing-list instead.
+  await Promise.race([
+    syncConfirmed(row.email, lang).catch((err) => console.error("Resend sync failed:", err)),
+    new Promise((done) => setTimeout(done, 4000)),
+  ]);
 
   const file = SONGS[(row.song_index ?? 0) % SONGS.length];
 

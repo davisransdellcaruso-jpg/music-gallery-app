@@ -2,7 +2,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { buffer } from "micro";
 import Stripe from "stripe";
 import { stripe } from "../../lib/stripe"; // your configured Stripe instance
-import { supabase } from "../../lib/supabase"; // your configured Supabase client
+import { supabaseAdmin as supabase } from "../../lib/supabaseAdmin"; // server key: visitors can't touch these tables
 
 // Disable Next.js body parsing so we can verify Stripe signatures
 export const config = {
