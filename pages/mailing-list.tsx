@@ -46,9 +46,9 @@ export const getServerSideProps: GetServerSideProps<Props> = async ({ query, res
 const KINDS: { id: BlastKind; label: string }[] = [
   { id: "hello", label: "Hello + preferences" },
   { id: "release", label: "New release" },
-  { id: "event", label: "Live event" },
-  { id: "merch", label: "Merch drop" },
-  { id: "news", label: "News" },
+  { id: "event", label: "Event" },
+  { id: "merch", label: "Merchandise drop" },
+  { id: "news", label: "News & updates" },
 ];
 
 const ADDRESS_KEY = "dc_mail_address";
@@ -195,11 +195,15 @@ export default function MailingList({
             <label>Subject<input value={blast.subject} onChange={set("subject")} /></label>
             <label>Headline<input value={blast.headline} onChange={set("headline")} /></label>
             <label>Line under the headline<input value={blast.details} onChange={set("details")} /></label>
+            <p className="hint">In the message, {"{button}"} on its own line is where the button goes. Lines starting with - make a list, and lines starting with | make a table.</p>
             <label>Message<textarea rows={8} value={blast.message} onChange={set("message")} /></label>
             <label>Message in Spanish (optional)<textarea rows={5} value={blast.messageEs} onChange={set("messageEs")} /></label>
             <label>Button words<input value={blast.buttonLabel} onChange={set("buttonLabel")} /></label>
+            {blast.messageEs.includes("{button}") && (
+              <label>Button words in Spanish<input value={blast.buttonLabelEs} onChange={set("buttonLabelEs")} /></label>
+            )}
             {blast.kind === "hello" ? (
-              <p className="hint">The button opens each person's own page of checkboxes. In a test, it just opens your site.</p>
+              <p className="hint">The button opens each person&apos;s own page of checkboxes. In a test, it just opens your site.</p>
             ) : (
               <label>Button link<input type="url" value={blast.buttonUrl} onChange={set("buttonUrl")} /></label>
             )}

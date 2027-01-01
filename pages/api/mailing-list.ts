@@ -14,7 +14,7 @@ const BATCH = 10;
 const REPLY_TO = "wavis123@gmail.com";
 const TEXT_FIELDS = [
   "subject", "headline", "details", "message", "messageEs",
-  "buttonLabel", "buttonUrl", "imageUrl", "address",
+  "buttonLabel", "buttonLabelEs", "buttonUrl", "imageUrl", "address",
 ] as const;
 
 function readBlast(input: any): Blast {
