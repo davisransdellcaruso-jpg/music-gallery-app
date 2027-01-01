@@ -1,8 +1,38 @@
 // lib/blastEmail.ts
-// Builds the album / merch / event emails written on /mailing-list.
+// Builds the emails written on /mailing-list.
 // Used by the page (live preview) and by pages/api/mailing-list.ts (the real thing).
 
-export type BlastKind = "release" | "merch" | "event";
+export type BlastKind = "hello" | "release" | "event" | "merch" | "news";
+
+// What fans can tick on their preferences page (Resend calls these topics, and
+// hosts the page). Everyone starts with every box ticked. Each kind of email
+// below only goes to people who still want that topic.
+export type TopicKey = "releases" | "events" | "merch" | "news";
+export const TOPICS: Record<TopicKey, { name: string; description: string }> = {
+  releases: {
+    name: "New releases · Música nueva",
+    description: "New songs and albums. Canciones y álbumes nuevos.",
+  },
+  events: {
+    name: "Live events · Conciertos",
+    description: "Shows, livestreams and gatherings. Conciertos, transmisiones y encuentros.",
+  },
+  merch: {
+    name: "Merch drops · Mercancía",
+    description: "New merchandise when it comes out. Mercancía nueva cuando sale.",
+  },
+  news: {
+    name: "News and updates · Noticias",
+    description: "Stories and what's coming next. Historias y lo que viene.",
+  },
+};
+export const TOPIC_FOR: Record<BlastKind, TopicKey> = {
+  hello: "news",
+  release: "releases",
+  event: "events",
+  merch: "merch",
+  news: "news",
+};
 
 export type Blast = {
   kind: BlastKind;
@@ -21,6 +51,29 @@ export type Blast = {
 export const UNSUBSCRIBE = "{{{RESEND_UNSUBSCRIBE_URL}}}";
 
 export const STARTERS: Record<BlastKind, Omit<Blast, "address" | "kind">> = {
+  // Its button opens each person's own preferences page, so it has no link to fill in
+  hello: {
+    subject: "Happy New Year! What would you like to hear about?",
+    headline: "Happy New Year",
+    details: "",
+    message:
+      "It's Davis. You're on my email list because we've crossed paths through music, in person or on my site.\n\nI'm putting out new songs every two weeks on the way to my album The Fool, out March 18.\n\nI only want to send you what you care about, so pick what you'd like to hear about: new releases, live events, merch drops, news and updates, or all of it. Every box starts checked. Uncheck anything you don't want, or leave them as they are to get everything.\n\nIf you'd rather not get emails from me, you can unsubscribe there too, no hard feelings.\n\nThank you for listening. I hope this year is good to you.",
+    messageEs:
+      "¡Feliz Año Nuevo! Soy Davis. Estás en mi lista de correo porque nos hemos cruzado a través de la música, en persona o en mi sitio.\n\nEstoy sacando canciones nuevas cada dos semanas, camino a mi álbum The Fool, que sale el 18 de marzo.\n\nElige lo que quieres recibir: música nueva, conciertos, mercancía, noticias o todo. Todas las casillas empiezan marcadas. Desmarca lo que no quieras, o déjalas así para recibir todo. Ahí también puedes darte de baja.\n\nGracias por escuchar. Te deseo un buen año.",
+    buttonLabel: "CHOOSE WHAT I HEAR ABOUT",
+    buttonUrl: "",
+    imageUrl: "",
+  },
+  news: {
+    subject: "[What's new]",
+    headline: "[What's new]",
+    details: "",
+    message: "[Your update.]",
+    messageEs: "",
+    buttonLabel: "READ MORE",
+    buttonUrl: "https://daviscaruso.com/story",
+    imageUrl: "",
+  },
   release: {
     subject: "[Album] is out now",
     headline: "[Album] is here",
@@ -70,7 +123,7 @@ export function blastProblems(b: Blast): string[] {
   if (!b.headline.trim()) out.push("Add a headline.");
   if (!b.message.trim()) out.push("Add a message.");
   if (b.address.trim().length < 10) out.push("Add your mailing address (a PO box is fine).");
-  if (!/^https:\/\/\S+$/.test(b.buttonUrl.trim())) out.push("The button link must start with https://");
+  if (b.kind !== "hello" && !/^https:\/\/\S+$/.test(b.buttonUrl.trim())) out.push("The button link must start with https://");
   if (!b.buttonLabel.trim()) out.push("Add the button's words.");
   if (b.imageUrl.trim() && !/^https:\/\/\S+$/.test(b.imageUrl.trim()))
     out.push("The image address must start with https://");
@@ -81,6 +134,7 @@ export function blastProblems(b: Blast): string[] {
 }
 
 export function buildBlast(b: Blast, unsubscribeUrl = UNSUBSCRIBE): { html: string; text: string } {
+  const buttonUrl = b.kind === "hello" ? unsubscribeUrl : b.buttonUrl.trim();
   const en = paragraphs(b.message);
   const es = paragraphs(b.messageEs);
   const p = (t: string) =>
@@ -97,12 +151,12 @@ ${image}<h1 style="font-style:italic;font-size:26px;line-height:1.25;margin:0 0 
 ${b.details.trim() ? `<p style="margin:0 0 24px;text-align:center;font-size:15px;color:#94601c">${esc(b.details)}</p>` : ""}
 ${en.map(p).join("\n")}
 ${es.length ? `<div lang="es" style="border-top:1px solid #d4ad56;margin:6px 0 0;padding:20px 0 0">${es.map(p).join("\n")}</div>` : ""}
-<a href="${esc(b.buttonUrl.trim())}" style="display:block;padding:18px 22px;margin:6px 0 24px;background:#8068a7;color:#fffaf7;text-decoration:none;text-align:center;letter-spacing:0.12em;font-size:16px;font-weight:bold">${esc(b.buttonLabel)}</a>
+<a href="${b.kind === "hello" ? buttonUrl : esc(buttonUrl)}" style="display:block;padding:18px 22px;margin:6px 0 24px;background:#8068a7;color:#fffaf7;text-decoration:none;text-align:center;letter-spacing:0.12em;font-size:16px;font-weight:bold">${esc(b.buttonLabel)}</a>
 <p style="margin:0;font-style:italic;font-size:16px">— Davis</p>
 </div>
 <div style="font-family:Georgia,serif;max-width:480px;margin:16px auto 0;text-align:center;font-size:12px;line-height:1.6;color:#5f4a86">
 You're getting this because you're on Davis Caruso's email list.<br>
-<a href="${unsubscribeUrl}" style="color:#5f4a86">Unsubscribe · Darse de baja</a><br>
+<a href="${unsubscribeUrl}" style="color:#5f4a86">Choose what you get, or unsubscribe · Elige qué recibir o date de baja</a><br>
 Davis Caruso, ${esc(b.address.trim()).replace(/\s*\n\s*/g, ", ")}
 </div>
 </body></html>`;
@@ -112,9 +166,9 @@ Davis Caruso, ${esc(b.address.trim()).replace(/\s*\n\s*/g, ", ")}
     b.details,
     ...en,
     ...es,
-    `${b.buttonLabel}: ${b.buttonUrl.trim()}`,
+    `${b.buttonLabel}: ${buttonUrl}`,
     "— Davis",
-    `Unsubscribe / Darse de baja: ${unsubscribeUrl}`,
+    `Choose what you get, or unsubscribe / Elige qué recibir o date de baja: ${unsubscribeUrl}`,
     `Davis Caruso, ${b.address.trim().replace(/\s*\n\s*/g, ", ")}`,
   ]
     .filter((s) => s.trim())

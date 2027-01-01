@@ -9,6 +9,7 @@
 //
 // Needs RESEND_API_KEY with "Full access" (a "Sending access" key can't manage contacts).
 import { supabaseAdmin } from "./supabaseAdmin";
+import { TOPICS, type TopicKey } from "./blastEmail";
 
 const API = "https://api.resend.com";
 
@@ -83,6 +84,33 @@ export async function getSegments(create = false): Promise<SegmentIds> {
     }
   }
   cachedSegments = ids;
+  return ids;
+}
+
+// The preference checkboxes, made in Resend the first time they're needed.
+// Found by the English half of their name, so the Spanish half can be reworded there.
+export async function getTopics(): Promise<Record<TopicKey, string>> {
+  const english = (name: string) => name.split("·")[0].trim().toLowerCase();
+  const list = await resend("GET", "/topics?limit=100");
+  if (list.status !== 200) throw resendError("Couldn't read topics", list);
+  const existing: { id: string; name: string }[] = list.data?.data ?? [];
+
+  const ids = {} as Record<TopicKey, string>;
+  for (const key of Object.keys(TOPICS) as TopicKey[]) {
+    const { name, description } = TOPICS[key];
+    let id = existing.find((t) => english(t.name) === english(name))?.id;
+    if (!id) {
+      const made = await resend("POST", "/topics", {
+        name,
+        description,
+        default_subscription: "opt_in", // ticked until someone unticks it
+        visibility: "public", // shown on everyone's preferences page
+      });
+      if (made.status >= 300 || !made.data?.id) throw resendError(`Couldn't create the "${name}" topic`, made);
+      id = made.data.id as string;
+    }
+    ids[key] = id;
+  }
   return ids;
 }
 

@@ -5,8 +5,8 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { supabaseAdmin } from "../../lib/supabaseAdmin";
 import { sendEmail } from "../../lib/sendEmail";
-import { CAN_EMAIL, getSegments, resend, resendError, syncConfirmed, type Audience } from "../../lib/resendList";
-import { blastProblems, buildBlast, type Blast } from "../../lib/blastEmail";
+import { CAN_EMAIL, getSegments, getTopics, resend, resendError, syncConfirmed, type Audience } from "../../lib/resendList";
+import { blastProblems, buildBlast, TOPIC_FOR, type Blast } from "../../lib/blastEmail";
 
 export const config = { maxDuration: 60 };
 
@@ -18,7 +18,7 @@ const TEXT_FIELDS = [
 ] as const;
 
 function readBlast(input: any): Blast {
-  const kind = ["release", "merch", "event"].includes(input?.kind) ? input.kind : "release";
+  const kind = ["hello", "release", "event", "merch", "news"].includes(input?.kind) ? input.kind : "release";
   const b: any = { kind };
   for (const f of TEXT_FIELDS) b[f] = typeof input?.[f] === "string" ? input[f].slice(0, 10000) : "";
   b.subject = b.subject.replace(/\s+/g, " ").trim();
@@ -83,8 +83,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         ? req.body.audience
         : "everyone";
       const segment = (await getSegments(true))[audience];
+      const topics = await getTopics();
       const made = await resend("POST", "/broadcasts", {
         segment_id: segment,
+        topic_id: topics[TOPIC_FOR[blast.kind]], // skips people who unticked this topic
         from: process.env.EMAIL_FROM,
         reply_to: REPLY_TO,
         subject: blast.subject,

@@ -6,7 +6,7 @@ import Head from "next/head";
 import { useEffect, useMemo, useState } from "react";
 import { supabaseAdmin } from "../lib/supabaseAdmin";
 import { CAN_EMAIL } from "../lib/resendList";
-import { blastProblems, buildBlast, STARTERS, type Blast, type BlastKind } from "../lib/blastEmail";
+import { blastProblems, buildBlast, STARTERS, TOPIC_FOR, TOPICS, type Blast, type BlastKind } from "../lib/blastEmail";
 
 type Props = {
   statsKey: string;
@@ -44,9 +44,11 @@ export const getServerSideProps: GetServerSideProps<Props> = async ({ query, res
 };
 
 const KINDS: { id: BlastKind; label: string }[] = [
-  { id: "release", label: "Album release" },
+  { id: "hello", label: "Hello + preferences" },
+  { id: "release", label: "New release" },
+  { id: "event", label: "Live event" },
   { id: "merch", label: "Merch drop" },
-  { id: "event", label: "Event" },
+  { id: "news", label: "News" },
 ];
 
 const ADDRESS_KEY = "dc_mail_address";
@@ -54,7 +56,7 @@ const ADDRESS_KEY = "dc_mail_address";
 export default function MailingList({
   statsKey, ready, waiting, unconfirmed, unsubscribed, needsSql,
 }: Props) {
-  const [blast, setBlast] = useState<Blast>({ kind: "release", address: "", ...STARTERS.release });
+  const [blast, setBlast] = useState<Blast>({ kind: "hello", address: "", ...STARTERS.hello });
   const [audience, setAudience] = useState("everyone");
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState("");
@@ -189,13 +191,18 @@ export default function MailingList({
                 <option value="michigan">People in Michigan</option>
               </select>
             </label>
+            <p className="hint">Skips anyone who turned off “{TOPICS[TOPIC_FOR[blast.kind]].name.split(" · ")[0]}”.</p>
             <label>Subject<input value={blast.subject} onChange={set("subject")} /></label>
             <label>Headline<input value={blast.headline} onChange={set("headline")} /></label>
             <label>Line under the headline<input value={blast.details} onChange={set("details")} /></label>
             <label>Message<textarea rows={8} value={blast.message} onChange={set("message")} /></label>
             <label>Message in Spanish (optional)<textarea rows={5} value={blast.messageEs} onChange={set("messageEs")} /></label>
             <label>Button words<input value={blast.buttonLabel} onChange={set("buttonLabel")} /></label>
-            <label>Button link<input type="url" value={blast.buttonUrl} onChange={set("buttonUrl")} /></label>
+            {blast.kind === "hello" ? (
+              <p className="hint">The button opens each person's own page of checkboxes. In a test, it just opens your site.</p>
+            ) : (
+              <label>Button link<input type="url" value={blast.buttonUrl} onChange={set("buttonUrl")} /></label>
+            )}
             <label>Image address (optional)<input type="url" placeholder="https://" value={blast.imageUrl} onChange={set("imageUrl")} /></label>
             <label>Your mailing address (required by law, a PO box is fine)
               <input value={blast.address} onChange={set("address")} />
@@ -235,6 +242,7 @@ export default function MailingList({
         button { padding: 11px 16px; font: inherit; font-weight: 600; color: #fff; background: #6d5596; border: 1px solid #6d5596; cursor: pointer; }
         button.off { color: #4b3a6e; background: #fff; }
         button:disabled { opacity: 0.5; cursor: default; }
+        .hint { margin: 0 0 14px; font-size: 0.9rem; }
         .todo { margin: 0 0 14px; padding-left: 20px; font-size: 0.9rem; color: #8a3d12; }
         iframe { width: 100%; height: 760px; border: 1px solid #d4ad56; background: #f3d7d3; position: sticky; top: 16px; }
         @media (max-width: 760px) { .cols { grid-template-columns: minmax(0, 1fr); } iframe { position: static; } }
